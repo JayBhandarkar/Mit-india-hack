@@ -8,7 +8,10 @@ import { fetchAllClaims, fetchClaimById } from '@/lib/api';
 import VisionDamageCard from '@/components/claims/VisionDamageCard';
 import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, FileText, PlusCircle, Wrench } from 'lucide-react';
 
+import { useAuth } from '@/lib/context/AuthContext';
+
 function CostEstimationContent() {
+  const { user } = useAuth();
   const searchParams = useSearchParams();
   const queryClaimId = searchParams.get('claimId');
 
@@ -21,17 +24,21 @@ function CostEstimationContent() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchAllClaims().then(data => {
+    if (!user) return;
+    fetchAllClaims(user.email).then(data => {
       setClaims(data);
       if (data.length > 0) {
         const activeId = queryClaimId && data.some(c => c.id === queryClaimId)
           ? queryClaimId
           : data[0].id;
         setSelectedClaimId(activeId);
+      } else {
+        setSelectedClaimId('');
+        setSelectedClaim(null);
       }
       setLoading(false);
     });
-  }, [queryClaimId]);
+  }, [user, queryClaimId]);
 
   useEffect(() => {
     if (!selectedClaimId) return;

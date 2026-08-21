@@ -21,28 +21,49 @@ VALID_CLAIMS_COLUMNS = {
     "dl_no", "incident_date", "incident_location", "vehicle_model", "status"
 }
 
-def _encode_docs_into_location(location_str: str, docs: List[Dict[str, Any]]) -> str:
-    base_loc = location_str.split("||DOCS:")[0] if location_str else "Reported Location"
-    if not docs:
-        return base_loc
-    return f"{base_loc}||DOCS:{json.dumps(docs)}"
+def _encode_metadata_into_location(location_str: str, docs: List[Dict[str, Any]], user_email: Optional[str] = None) -> str:
+    base_loc = location_str.split("||DOCS:")[0].split("||USER:")[0] if location_str else "Reported Location"
+    result = base_loc
+    if user_email:
+        result += f"||USER:{user_email.strip().lower()}"
+    if docs:
+        result += f"||DOCS:{json.dumps(docs)}"
+    return result
 
-def _decode_docs_from_location(location_str: str) -> tuple[str, List[Dict[str, Any]]]:
-    if not location_str or "||DOCS:" not in location_str:
-        return location_str or "Reported Location", []
-    parts = location_str.split("||DOCS:", 1)
-    base_loc = parts[0] or "Reported Location"
-    try:
-        docs = json.loads(parts[1])
-        return base_loc, docs if isinstance(docs, list) else []
-    except Exception:
-        return base_loc, []
+def _decode_metadata_from_location(location_str: str) -> tuple[str, List[Dict[str, Any]], Optional[str]]:
+    if not location_str:
+        return "Reported Location", [], None
+    user_email = None
+    if "||USER:" in location_str:
+        parts_user = location_str.split("||USER:", 1)
+        base_part = parts_user[0]
+        rest = parts_user[1]
+        if "||DOCS:" in rest:
+            user_part, docs_part = rest.split("||DOCS:", 1)
+            user_email = user_part.strip().lower()
+            try:
+                docs = json.loads(docs_part)
+            except Exception:
+                docs = []
+        else:
+            user_email = rest.strip().lower()
+            docs = []
+        return base_part or "Reported Location", docs, user_email
+    elif "||DOCS:" in location_str:
+        parts = location_str.split("||DOCS:", 1)
+        base_loc = parts[0] or "Reported Location"
+        try:
+            docs = json.loads(parts[1])
+            return base_loc, docs if isinstance(docs, list) else [], None
+        except Exception:
+            return base_loc, [], None
+    return location_str or "Reported Location", [], None
 
 class SupabaseCloudDatabase:
     """
     Real 100% Pure Cloud-Native Supabase PostgreSQL Database Client & Auth Service.
     Connects live to Supabase Cloud PostgreSQL database.
-    Stores claims, persistent document lists, and extracted OCR JSON natively in Supabase Cloud DB.
+    Stores claims, user-specific data, and extracted OCR JSON natively in Supabase Cloud DB.
     """
 
     def __init__(self):
@@ -68,7 +89,7 @@ class SupabaseCloudDatabase:
     def is_connected(self) -> bool:
         return self.client is not None
 
-    def fetch_all_claims(self) -> List[Dict[str, Any]]:
+    def fetch_all_claims(self, user_email: Optional[str] = None) -> List[Dict[str, Any]]:
         claims_map: Dict[str, Dict[str, Any]] = {}
         if self.client:
             try:
@@ -102,27 +123,26 @@ class SupabaseCloudDatabase:
                         c_num = item.get("claim_number", "")
                         if c_num and "#DOC#" not in c_num:
                             if c_num not in claims_map:
-                                loc_clean = item.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
+                                loc_raw = item.get("incident_location", "")
+                                loc_clean, doc_list, owner_email = _decode_metadata_from_location(loc_raw)
                                 item["incident_location"] = loc_clean
-                                item["documents"] = []
+                                item["user_email"] = owner_email or ""
+                                item["documents"] = doc_list or []
                                 claims_map[c_num] = item
 
                     for item in clean:
                         c_num = item.get("claim_number", "")
                         if c_num and "#DOC#" in c_num:
                             base_id = c_num.split("#DOC#")[0]
-                            loc = item.get("incident_location", "")
-                            if "||DOCS:" in loc:
-                                try:
-                                    doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
-                                    if base_id in claims_map:
-                                        existing_fn = [d.get("filename") for d in claims_map[base_id]["documents"]]
-                                        if doc_obj.get("filename") not in existing_fn:
-                                            claims_map[base_id]["documents"].append(doc_obj)
-                                except Exception:
-                                    pass
+                            loc_raw = item.get("incident_location", "")
+                            loc_clean, doc_list, owner_email = _decode_metadata_from_location(loc_raw)
                             
                             if base_id in claims_map:
+                                for d in doc_list:
+                                    existing_fn = [ex.get("filename") for ex in claims_map[base_id]["documents"]]
+                                    if d.get("filename") not in existing_fn:
+                                        claims_map[base_id]["documents"].append(d)
+                                
                                 if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
                                     claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
                                 if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
@@ -132,7 +152,21 @@ class SupabaseCloudDatabase:
                                 if item.get("vehicle_model") and item.get("vehicle_model") != "Vehicle":
                                     claims_map[base_id]["vehicle_model"] = item.get("vehicle_model")
 
-                    return list(claims_map.values())
+                    all_claims = list(claims_map.values())
+                    
+                    # If user_email is provided, filter specifically for this logged-in user
+                    if user_email:
+                        target = user_email.strip().lower()
+                        target_prefix = target.split("@")[0]
+                        filtered = []
+                        for c in all_claims:
+                            c_owner = (c.get("user_email") or "").lower()
+                            c_name = (c.get("claimant_name") or "").lower()
+                            if c_owner == target or c_name == target or c_name == target_prefix:
+                                filtered.append(c)
+                        return filtered
+
+                    return all_claims
             except Exception as e:
                 print(f"[NOTE] Fetching claims from Supabase Cloud DB: {e}")
         return []
@@ -142,8 +176,6 @@ class SupabaseCloudDatabase:
             return None
         try:
             raw_id = claim_id.split("#DOC#")[0].strip()
-            
-            # 1. Search by exact ID or claim_number
             primary_record = None
             
             # Check by claim_number first
@@ -166,23 +198,27 @@ class SupabaseCloudDatabase:
             claim_num = primary_record.get("claim_number", "")
             base_claim_id = claim_num.split("#DOC#")[0] if claim_num else raw_id
 
-            # 2. Fetch all attached document rows for this claim
+            # Fetch all attached document rows for this claim
             docs_list = []
             doc_res = self.client.table("claims").select("*").like("claim_number", f"{base_claim_id}#DOC#%").order("created_at", desc=True).execute()
             if doc_res.data:
                 for doc_row in doc_res.data:
                     loc = doc_row.get("incident_location", "")
-                    if "||DOCS:" in loc:
-                        try:
-                            doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
-                            existing_fn = [d.get("filename") for d in docs_list]
-                            if doc_obj.get("filename") not in existing_fn:
-                                docs_list.append(doc_obj)
-                        except Exception:
-                            pass
+                    loc_c, sub_docs, _ = _decode_metadata_from_location(loc)
+                    for d in sub_docs:
+                        existing_fn = [ex.get("filename") for ex in docs_list]
+                        if d.get("filename") not in existing_fn:
+                            docs_list.append(d)
 
-            loc_clean = primary_record.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
+            loc_raw = primary_record.get("incident_location", "")
+            loc_clean, base_docs, owner_email = _decode_metadata_from_location(loc_raw)
+            for d in base_docs:
+                existing_fn = [ex.get("filename") for ex in docs_list]
+                if d.get("filename") not in existing_fn:
+                    docs_list.append(d)
+
             primary_record["incident_location"] = loc_clean
+            primary_record["user_email"] = owner_email or ""
             primary_record["documents"] = docs_list
             return primary_record
         except Exception as e:
@@ -195,6 +231,10 @@ class SupabaseCloudDatabase:
         try:
             raw_id = claim_data.get("id", "")
             claim_num = claim_data.get("claim_number", "") or (raw_id if str(raw_id).startswith("CLM-") else "")
+            owner_email = claim_data.get("user_email")
+
+            raw_loc = claim_data.get("incident_location") or "Reported Location"
+            encoded_loc = _encode_metadata_into_location(raw_loc, [], owner_email)
 
             sanitized = {
                 "id": str(uuid.uuid4()),
@@ -204,7 +244,7 @@ class SupabaseCloudDatabase:
                 "policy_no": claim_data.get("policy_no") or "Pending Policy No",
                 "dl_no": claim_data.get("dl_no") or "Pending DL No",
                 "incident_date": claim_data.get("incident_date") or "2026-08-21",
-                "incident_location": claim_data.get("incident_location") or "Reported Location",
+                "incident_location": encoded_loc,
                 "vehicle_model": claim_data.get("vehicle_model") or "Vehicle",
                 "status": claim_data.get("status") or "REVIEW"
             }
@@ -241,7 +281,11 @@ class SupabaseCloudDatabase:
         }
 
         doc_claim_number = f"{base_claim_id}#DOC#{filename}"
-        encoded_location = f"{existing_claim.get('incident_location', 'Reported Location')}||DOCS:{json.dumps(new_doc_entry)}"
+        encoded_location = _encode_metadata_into_location(
+            existing_claim.get('incident_location', 'Reported Location'),
+            [new_doc_entry],
+            existing_claim.get('user_email')
+        )
 
         fields = extracted_json.get("extracted_fields", {})
         c_name = fields.get("claimant_name") or fields.get("insured_name") or existing_claim.get("claimant_name") or "Policyholder"

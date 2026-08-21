@@ -2,12 +2,14 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/context/AuthContext';
 import { FilePlus, ArrowRight, Loader2 } from 'lucide-react';
 
 export default function SubmitClaimPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [submitting, setSubmitting] = useState(false);
-  const [claimantName, setClaimantName] = useState('');
+  const [claimantName, setClaimantName] = useState(user?.name || '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,6 +23,9 @@ export default function SubmitClaimPage() {
     try {
       const body = new FormData();
       body.append('claimant_name', claimantName.trim());
+      if (user?.email) {
+        body.append('user_email', user.email);
+      }
 
       const res = await fetch('http://localhost:8000/api/v1/claims/submit', {
         method: 'POST',

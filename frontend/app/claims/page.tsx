@@ -4,18 +4,21 @@ import React, { useEffect, useState } from 'react';
 import ClaimsTable from '@/components/dashboard/ClaimsTable';
 import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims } from '@/lib/api';
+import { useAuth } from '@/lib/context/AuthContext';
 import { FileText, RefreshCw } from 'lucide-react';
 
 export default function ClaimsQueuePage() {
+  const { user } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchAllClaims().then(data => {
+    if (!user) return;
+    fetchAllClaims(user.email).then(data => {
       setClaims(data);
       setLoading(false);
     });
-  }, []);
+  }, [user]);
 
   return (
     <div className="space-y-5">

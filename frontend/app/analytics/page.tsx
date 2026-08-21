@@ -4,18 +4,21 @@ import React, { useEffect, useState } from 'react';
 import KpiCard from '@/components/dashboard/KpiCard';
 import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims } from '@/lib/api';
-import { BarChart2, ShieldCheck, AlertCircle, Wrench, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/lib/context/AuthContext';
+import { BarChart2, RefreshCw } from 'lucide-react';
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchAllClaims().then(data => {
+    if (!user) return;
+    fetchAllClaims(user.email).then(data => {
       setClaims(data);
       setLoading(false);
     });
-  }, []);
+  }, [user]);
 
   const total = claims.length;
   const approved = claims.filter(c => c.status === 'APPROVED' || c.status === 'SETTLED').length;
@@ -28,7 +31,6 @@ export default function ReportsPage() {
   const medPct = total > 0 ? Math.round((mediumRisk / total) * 100) : 0;
   const highPct = total > 0 ? Math.round((highRisk / total) * 100) : 0;
 
-  // Compute average repair estimate
   const avgCost = total > 0
     ? Math.round(
         claims.reduce((acc, c) => acc + ((c.repair_estimate?.total_min || 0) + (c.repair_estimate?.total_max || 0)) / 2, 0) / total
@@ -44,7 +46,7 @@ export default function ReportsPage() {
             <span>Reports & Claim Intelligence</span>
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Operational metrics and risk distribution computed dynamically from active claims
+            Operational metrics and risk distribution computed dynamically from your active claims
           </p>
         </div>
       </div>
@@ -56,15 +58,13 @@ export default function ReportsPage() {
         </div>
       ) : (
         <>
-          {/* Top Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <KpiCard title="TOTAL CLAIMS" value={total} subtitle="Claims in registry" />
+            <KpiCard title="TOTAL CLAIMS" value={total} subtitle="Your claims in registry" />
             <KpiCard title="PROCESSED" value={approved} subtitle="Settled / Approved claims" />
             <KpiCard title="PENDING REVIEW" value={pending} subtitle="Awaiting officer decision" />
             <KpiCard title="HIGH RISK" value={highRisk} subtitle="Assigned for investigation" />
           </div>
 
-          {/* 3 Focused Dynamic Sections */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* 1. Risk Distribution */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">

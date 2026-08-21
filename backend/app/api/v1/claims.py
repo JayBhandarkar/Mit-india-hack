@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Form, UploadFile, File
+from fastapi import APIRouter, HTTPException, Form, UploadFile, File, Query
 from typing import List, Optional
 from datetime import datetime
 import uuid
@@ -30,9 +30,9 @@ def print_banner(title: str):
     log_flush("="*80)
 
 @router.get("", response_model=List[ClaimItem])
-def list_claims():
-    """Returns list of all active claims from Supabase Cloud DB."""
-    return claim_db.get_all()
+def list_claims(user_email: Optional[str] = Query(None)):
+    """Returns list of active claims from Supabase Cloud DB, optionally scoped to user_email."""
+    return claim_db.get_all(user_email=user_email)
 
 @router.get("/{claim_id}", response_model=ClaimItem)
 def get_claim_details(claim_id: str):
@@ -187,6 +187,7 @@ async def extract_ocr_json(
 @router.post("/submit", response_model=ClaimItem)
 async def submit_claim(
     claimant_name: str = Form(""),
+    user_email: Optional[str] = Form(None),
     vehicle_no: str = Form("Pending Reg No"),
     policy_no: str = Form("Pending Policy No"),
     dl_no: str = Form("Pending DL No"),
@@ -194,12 +195,12 @@ async def submit_claim(
     incident_location: str = Form("Reported Location"),
     vehicle_model: str = Form("Vehicle")
 ):
-    """Submits a new claim with Claimant Name to Supabase Cloud DB."""
+    """Submits a new claim scoped to the logged-in user to Supabase Cloud DB."""
     new_id = f"CLM-2026-{uuid.uuid4().hex[:4].upper()}"
-    c_name = claimant_name if claimant_name else "Registered Policyholder"
+    c_name = claimant_name if claimant_name else (user_email.split("@")[0] if user_email else "Registered Policyholder")
     
     print_banner(f"REGISTERING NEW CLAIM FOR {new_id}")
-    log_flush(f"[INFO] Claimant: {c_name} | Claim ID: {new_id}")
+    log_flush(f"[INFO] Claimant: {c_name} | User: {user_email} | Claim ID: {new_id}")
 
     new_claim = ClaimItem(
         id=new_id,
@@ -230,7 +231,7 @@ async def submit_claim(
         created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     )
     
-    return claim_db.add_claim(new_claim)
+    return claim_db.add_claim(new_claim, user_email=user_email)
 
 @router.post("/{claim_id}/decision", response_model=ClaimItem)
 def update_claim_decision(claim_id: str, payload: ClaimDecisionRequest):

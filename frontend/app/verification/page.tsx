@@ -40,7 +40,10 @@ export default function DocumentVerificationPage() {
   );
 }
 
+import { useAuth } from '@/lib/context/AuthContext';
+
 function DocumentVerificationContent() {
+  const { user } = useAuth();
   const searchParams = useSearchParams();
   const claimIdParam = searchParams.get('claim_id');
 
@@ -60,15 +63,16 @@ function DocumentVerificationContent() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadClaimsData = () => {
-    fetchAllClaims().then((data) => {
+    if (!user) return;
+    fetchAllClaims(user.email).then((data) => {
       setClaims(data);
       
       const savedClaimId = typeof window !== 'undefined' ? sessionStorage.getItem('active_claim_id') : null;
       let targetId = '';
 
-      if (claimIdParam && data.some(c => c.id === claimIdParam)) {
+      if (claimIdParam && data.some(c => c.id === claimIdParam || c.claim_number === claimIdParam)) {
         targetId = claimIdParam;
-      } else if (savedClaimId && data.some(c => c.id === savedClaimId)) {
+      } else if (savedClaimId && data.some(c => c.id === savedClaimId || c.claim_number === savedClaimId)) {
         targetId = savedClaimId;
       } else if (data.length > 0) {
         targetId = data[0].id;
@@ -90,7 +94,7 @@ function DocumentVerificationContent() {
 
   useEffect(() => {
     loadClaimsData();
-  }, [claimIdParam]);
+  }, [user, claimIdParam]);
 
   useEffect(() => {
     if (!selectedClaimId) {

@@ -5,18 +5,21 @@ import Link from 'next/link';
 import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims } from '@/lib/api';
 import { RISK_LEVEL_MAP } from '@/lib/constants/claims';
+import { useAuth } from '@/lib/context/AuthContext';
 import { ShieldAlert, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export default function FraudAlertsPage() {
+  const { user } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchAllClaims().then(data => {
+    if (!user) return;
+    fetchAllClaims(user.email).then(data => {
       setClaims(data.filter(c => c.fraud_risk?.risk_level === 'HIGH' || c.fraud_risk?.risk_level === 'MEDIUM'));
       setLoading(false);
     });
-  }, []);
+  }, [user]);
 
   return (
     <div className="space-y-5">
@@ -48,7 +51,7 @@ export default function FraudAlertsPage() {
             <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500" />
             <h3 className="text-sm font-bold text-slate-800">No Flagged Claims</h3>
             <p className="text-xs text-slate-500">
-              There are currently no high or medium risk claims in the investigation queue.
+              There are currently no high or medium risk claims in your investigation queue.
             </p>
           </div>
         ) : (

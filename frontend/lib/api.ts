@@ -2,9 +2,12 @@ import { ClaimItem } from '@/types/claim';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
-export async function fetchAllClaims(): Promise<ClaimItem[]> {
+export async function fetchAllClaims(userEmail?: string): Promise<ClaimItem[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/claims`, {
+    const url = userEmail
+      ? `${API_BASE_URL}/claims?user_email=${encodeURIComponent(userEmail)}`
+      : `${API_BASE_URL}/claims`;
+    const res = await fetch(url, {
       cache: 'no-store'
     });
     if (!res.ok) return [];

@@ -6,13 +6,11 @@ class ClaimDatabase:
     def __init__(self):
         self._claims_map: Dict[str, ClaimItem] = {}
 
-    def get_all(self) -> List[ClaimItem]:
-        # Always fetch live from Supabase Cloud DB
-        supa_data = supabase_cloud_db.fetch_all_claims()
+    def get_all(self, user_email: Optional[str] = None) -> List[ClaimItem]:
+        supa_data = supabase_cloud_db.fetch_all_claims(user_email=user_email)
         if supa_data:
             result = []
             for d in supa_data:
-                # Convert dict to ClaimItem
                 try:
                     c = ClaimItem(
                         id=d.get("id"),
@@ -31,7 +29,7 @@ class ClaimDatabase:
                             total_min=32000,
                             total_max=46000,
                             currency="INR",
-                            formatted_range="₹32,000 - ₹46,000",
+                            formatted_range="INR 32,000 - 46,000",
                             damaged_parts=[]
                         ),
                         fraud_risk=FraudRiskScore(
@@ -68,7 +66,7 @@ class ClaimDatabase:
                     total_min=32000,
                     total_max=46000,
                     currency="INR",
-                    formatted_range="₹32,000 - ₹46,000",
+                    formatted_range="INR 32,000 - 46,000",
                     damaged_parts=[]
                 ),
                 fraud_risk=FraudRiskScore(
@@ -81,10 +79,9 @@ class ClaimDatabase:
             )
         return self._claims_map.get(claim_id)
 
-    def add_claim(self, claim: ClaimItem) -> ClaimItem:
+    def add_claim(self, claim: ClaimItem, user_email: Optional[str] = None) -> ClaimItem:
         self._claims_map[claim.id] = claim
         
-        # Persist to Supabase
         doc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.documents]
         disc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.discrepancies]
 
@@ -92,6 +89,7 @@ class ClaimDatabase:
             "id": claim.id,
             "claim_number": claim.claim_number,
             "claimant_name": claim.claimant_name,
+            "user_email": user_email,
             "vehicle_no": claim.vehicle_no,
             "policy_no": claim.policy_no,
             "dl_no": claim.dl_no,
