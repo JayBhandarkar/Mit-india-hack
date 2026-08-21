@@ -25,10 +25,6 @@ export default function Navbar() {
       </div>
 
       <div className="flex items-center gap-4">
-        <div className="hidden md:flex items-center gap-2 bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-emerald-200/60">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>{APP_CONFIG.systemStatus}</span>
-        </div>
 
         <div className="relative hidden sm:block w-60">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

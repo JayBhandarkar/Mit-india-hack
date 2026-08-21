@@ -3,12 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, FileText, PlusCircle, FileCheck2, Calculator, BarChart2 } from 'lucide-react';
+import { LayoutDashboard, FileText, FileCheck2, Calculator, BarChart2 } from 'lucide-react';
 
 const navItems = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
   { label: 'Claims', href: '/claims', icon: FileText },
-  { label: 'New Claim', href: '/submit', icon: PlusCircle },
   { label: 'Document Verification', href: '/verification', icon: FileCheck2 },
   { label: 'Cost Estimation', href: '/estimation', icon: Calculator },
   { label: 'Reports', href: '/analytics', icon: BarChart2 },
