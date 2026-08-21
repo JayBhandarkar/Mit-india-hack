@@ -1,5 +1,5 @@
-from typing import List, Optional
-from app.models.claim import ClaimItem, DocumentExtraction, OcrField, RepairCostEstimate, FraudRiskScore
+from typing import List, Optional, Dict, Any
+from app.models.claim import ClaimItem, RepairCostEstimate, DamagedPart, FraudRiskScore
 from app.db.supabase_client import supabase_cloud_db
 
 def _format_docs_for_pydantic(raw_docs: list) -> list:
@@ -42,9 +42,12 @@ class MockDatabase:
             result = []
             for d in supa_data:
                 try:
+                    # Use claim_number as the canonical id so the frontend always
+                    # sends back a CLM-2026-XXXX identifier, never a raw UUID row id.
+                    canonical_id = d.get("claim_number") or d.get("id")
                     c = ClaimItem(
-                        id=d.get("id"),
-                        claim_number=d.get("claim_number", d.get("id")),
+                        id=canonical_id,
+                        claim_number=canonical_id,
                         claimant_name=d.get("claimant_name", "Policyholder"),
                         vehicle_no=d.get("vehicle_no", "Reg No"),
                         policy_no=d.get("policy_no", "Policy No"),
@@ -55,13 +58,7 @@ class MockDatabase:
                         status=d.get("status", "REVIEW"),
                         documents=_format_docs_for_pydantic(d.get("documents", []) or []),
                         discrepancies=d.get("discrepancies", []) or [],
-                        repair_estimate=RepairCostEstimate(
-                            total_min=32000,
-                            total_max=46000,
-                            currency="INR",
-                            formatted_range="₹32,000 - ₹46,000",
-                            damaged_parts=[]
-                        ),
+                        repair_estimate=d.get("repair_estimate"),  # Real data only
                         fraud_risk=FraudRiskScore(
                             score=d.get("fraud_score", 20),
                             risk_level=d.get("risk_level", "LOW"),
@@ -71,17 +68,25 @@ class MockDatabase:
                         created_at=d.get("created_at", "2026-02-09")
                     )
                     result.append(c)
+                    # Cache under canonical id
+                    self._claims_map[canonical_id] = c
                 except Exception:
                     pass
             return result
         return list(self._claims_map.values())
 
     def get_by_id(self, claim_id: str) -> Optional[ClaimItem]:
+        # Check in-memory cache first
+        if claim_id in self._claims_map:
+            return self._claims_map[claim_id]
+        
+        # Fetch from Supabase
         supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id)
         if supa_rec:
-            return ClaimItem(
-                id=supa_rec.get("id"),
-                claim_number=supa_rec.get("claim_number", supa_rec.get("id")),
+            canonical_id = supa_rec.get("claim_number") or supa_rec.get("id")
+            claim = ClaimItem(
+                id=canonical_id,
+                claim_number=canonical_id,
                 claimant_name=supa_rec.get("claimant_name", "Policyholder"),
                 vehicle_no=supa_rec.get("vehicle_no", "Reg No"),
                 policy_no=supa_rec.get("policy_no", "Policy No"),
@@ -92,13 +97,7 @@ class MockDatabase:
                 status=supa_rec.get("status", "REVIEW"),
                 documents=_format_docs_for_pydantic(supa_rec.get("documents", []) or []),
                 discrepancies=supa_rec.get("discrepancies", []) or [],
-                repair_estimate=RepairCostEstimate(
-                    total_min=32000,
-                    total_max=46000,
-                    currency="INR",
-                    formatted_range="₹32,000 - ₹46,000",
-                    damaged_parts=[]
-                ),
+                repair_estimate=supa_rec.get("repair_estimate"),  # Real data only
                 fraud_risk=FraudRiskScore(
                     score=supa_rec.get("fraud_score", 20),
                     risk_level=supa_rec.get("risk_level", "LOW"),
@@ -107,7 +106,13 @@ class MockDatabase:
                 ),
                 created_at=supa_rec.get("created_at") or ""
             )
-        return self._claims_map.get(claim_id)
+            # Cache under both the canonical id and the original lookup key
+            self._claims_map[canonical_id] = claim
+            if claim_id != canonical_id:
+                self._claims_map[claim_id] = claim
+            return claim
+        
+        return None
 
     def add_claim(self, claim: ClaimItem) -> ClaimItem:
         self._claims_map[claim.id] = claim
@@ -126,4 +131,4 @@ class MockDatabase:
             return self.get_by_id(claim_id)
         return None
 
-claim_db = MockDatabase()
+claim_db = ClaimDatabase()

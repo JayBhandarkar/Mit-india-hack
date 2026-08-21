@@ -28,12 +28,20 @@ export interface DiscrepancyItem {
   explanation: string;
 }
 
+export interface BoundingBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface DamagedPart {
   part_name: string;
   severity: DamageSeverity;
   cost_min: number;
   cost_max: number;
   confidence: number;
+  bounding_box?: BoundingBox;
 }
 
 export interface CostBreakdownItem {

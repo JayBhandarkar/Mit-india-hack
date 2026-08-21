@@ -24,12 +24,19 @@ class DiscrepancyItem(BaseModel):
     severity: str # 'CRITICAL' | 'WARNING' | 'INFO'
     explanation: str
 
+class BoundingBox(BaseModel):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
 class DamagedPart(BaseModel):
     part_name: str
     severity: str # 'MINOR' | 'MODERATE' | 'SEVERE'
     cost_min: float
     cost_max: float
     confidence: float
+    bounding_box: Optional[BoundingBox] = None
 
 class RepairCostEstimate(BaseModel):
     total_min: float
@@ -68,7 +75,7 @@ class ClaimItem(BaseModel):
     status: str # 'SUBMITTED' | 'APPROVED' | 'MORE_INFO' | 'REVIEW' | 'REJECTED' | 'SETTLED'
     documents: List[DocumentExtraction]
     discrepancies: List[DiscrepancyItem]
-    repair_estimate: RepairCostEstimate
+    repair_estimate: Optional[RepairCostEstimate] = None
     fraud_risk: FraudRiskScore
     created_at: str
 

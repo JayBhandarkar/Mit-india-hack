@@ -4,7 +4,7 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ClaimItem } from '@/types/claim';
-import { fetchAllClaims, fetchClaimById } from '@/lib/api';
+import { fetchAllClaims, fetchClaimById, analyzeDamageImages } from '@/lib/api';
 import VisionDamageCard from '@/components/claims/VisionDamageCard';
 import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, FileText, PlusCircle, Wrench } from 'lucide-react';
 
@@ -19,6 +19,8 @@ function CostEstimationContent() {
   const [analyzing, setAnalyzing] = useState(false);
   const [damagePhotos, setDamagePhotos] = useState<File[]>([]);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [lastImageUrl, setLastImageUrl] = useState<string | null>(null);
+  const [lastImageName, setLastImageName] = useState<string | null>(null);
 
   useEffect(() => {
     fetchAllClaims().then(data => {
@@ -35,7 +37,19 @@ function CostEstimationContent() {
 
   useEffect(() => {
     if (!selectedClaimId) return;
-    fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+    fetchClaimById(selectedClaimId)
+      .then(data => {
+        if (data) {
+          setSelectedClaim(data);
+        } else {
+          console.warn(`Claim ${selectedClaimId} not found, clearing selection`);
+          setSelectedClaim(null);
+        }
+      })
+      .catch(err => {
+        console.error('Error fetching claim:', err);
+        setSelectedClaim(null);
+      });
   }, [selectedClaimId]);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -48,18 +62,44 @@ function CostEstimationContent() {
     setDamagePhotos(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleRunEstimation = (e: React.FormEvent) => {
+  const handleRunEstimation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (damagePhotos.length === 0) return;
+    if (damagePhotos.length === 0 || !selectedClaimId) return;
+    
     setAnalyzing(true);
-    setTimeout(() => {
-      setAnalyzing(false);
-      setSuccessMessage(`AI Computer Vision analyzed ${damagePhotos.length} vehicle damage photo(s) and generated repair cost estimates.`);
-      setDamagePhotos([]);
-      if (selectedClaimId) {
-        fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+    setSuccessMessage(null);
+    
+    try {
+      // Call real YOLOv11 damage detection API
+      const result = await analyzeDamageImages(selectedClaimId, damagePhotos);
+      
+      // Store the first uploaded image for display
+      if (damagePhotos.length > 0) {
+        if (lastImageUrl) URL.revokeObjectURL(lastImageUrl);
+        setLastImageUrl(URL.createObjectURL(damagePhotos[0]));
+        setLastImageName(damagePhotos[0].name);
       }
-    }, 900);
+
+      // Success!
+      setSuccessMessage(
+        `✅ AI analyzed ${damagePhotos.length} photo(s) and detected ${result.report.total_damages_detected} damage(s). ` +
+        `Estimated cost: ${result.report.combined_cost_summary.total_estimated_cost_inr.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}`
+      );
+      
+      setDamagePhotos([]);
+      
+      // Refresh claim data to show updated repair estimate
+      setTimeout(() => {
+        if (selectedClaimId) {
+          fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+        }
+      }, 500);
+      
+    } catch (error: any) {
+      setSuccessMessage(`❌ Error: ${error.message}`);
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   if (loading) {
@@ -136,6 +176,8 @@ function CostEstimationContent() {
                       onClick={() => {
                         setSelectedClaimId(c.id);
                         setSuccessMessage(null);
+                        setLastImageUrl(null);
+                        setLastImageName(null);
                       }}
                       className={`w-full text-left p-3 rounded-lg border transition-all text-xs cursor-pointer ${
                         isSelected
@@ -274,6 +316,8 @@ function CostEstimationContent() {
                   <VisionDamageCard
                     estimate={selectedClaim.repair_estimate}
                     vehicleModel={selectedClaim.vehicle_model}
+                    imageUrl={lastImageUrl ?? undefined}
+                    imageName={lastImageName ?? undefined}
                   />
                 )}
               </>

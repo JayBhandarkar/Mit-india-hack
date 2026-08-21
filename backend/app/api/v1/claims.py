@@ -167,13 +167,7 @@ async def extract_ocr_json(
             status="REVIEW",
             documents=[],
             discrepancies=discrepancy_items,
-            repair_estimate=RepairCostEstimate(
-                total_min=32000,
-                total_max=46000,
-                currency="INR",
-                formatted_range="₹32,000 - ₹46,000",
-                damaged_parts=[]
-            ),
+            repair_estimate=None,  # No dummy data - only real YOLOv11 results
             fraud_risk=FraudRiskScore(
                 score=verif_eval.get("risk_score", 20),
                 risk_level=verif_eval.get("risk_level", "LOW"),
@@ -221,13 +215,7 @@ async def submit_claim(
         status="REVIEW",
         documents=[],
         discrepancies=[],
-        repair_estimate=RepairCostEstimate(
-            total_min=15000,
-            total_max=25000,
-            currency="INR",
-            formatted_range="₹15,000 - ₹25,000",
-            damaged_parts=[]
-        ),
+        repair_estimate=None,  # No dummy data - only real YOLOv11 results
         fraud_risk=FraudRiskScore(
             score=20,
             risk_level="LOW",
