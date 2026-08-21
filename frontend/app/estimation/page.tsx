@@ -11,7 +11,7 @@ import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, Fil
 import { useAuth } from '@/lib/context/AuthContext';
 
 function CostEstimationContent() {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const searchParams = useSearchParams();
   const queryClaimId = searchParams.get('claimId');
 
@@ -46,6 +46,10 @@ function CostEstimationContent() {
   }, [selectedClaimId]);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     if (e.target.files) {
       setDamagePhotos(prev => [...prev, ...Array.from(e.target.files!)]);
     }
@@ -57,6 +61,10 @@ function CostEstimationContent() {
 
   const handleRunEstimation = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     if (damagePhotos.length === 0) return;
     setAnalyzing(true);
     setTimeout(() => {

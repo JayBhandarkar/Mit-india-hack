@@ -2,13 +2,22 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Search, Plus, LogOut, ChevronDown } from 'lucide-react';
 import { APP_CONFIG } from '@/lib/constants/claims';
 import { useAuth } from '@/lib/context/AuthContext';
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const router = useRouter();
+  const { user, logout, requireAuth } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  const handleNewClaimClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    requireAuth(() => {
+      router.push('/submit');
+    });
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200/80 px-6 py-3 flex items-center justify-between shadow-2xs">
@@ -45,14 +54,15 @@ export default function Navbar() {
           />
         </div>
 
-        {/* New Claim button */}
-        <Link
-          href="/submit"
-          className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs transition-colors"
+        {/* New Claim button with Auth requirement */}
+        <button
+          type="button"
+          onClick={handleNewClaimClick}
+          className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Claim</span>
-        </Link>
+        </button>
 
         {/* User Auth & Profile Menu */}
         {user ? (

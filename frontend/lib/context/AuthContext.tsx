@@ -12,6 +12,10 @@ interface AuthContextType {
   register: (payload: { name: string; email: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
+  isAuthModalOpen: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
+  requireAuth: (action: () => void) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -20,12 +24,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   useEffect(() => {
     // 1. Check active Supabase Auth session
     const getInitialSession = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
+        const { data: { session } } = await supabase.auth.getSession();
         if (session && session.user) {
           const userMeta = session.user.user_metadata || {};
           const profile: UserProfile = {
@@ -60,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
         setUser(profile);
         setToken(session.access_token);
+        setIsAuthModalOpen(false);
       } else {
         setUser(null);
         setToken(null);
@@ -71,6 +77,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  const openAuthModal = () => setIsAuthModalOpen(true);
+  const closeAuthModal = () => setIsAuthModalOpen(false);
+
+  const requireAuth = (action: () => void) => {
+    if (user) {
+      action();
+    } else {
+      openAuthModal();
+    }
+  };
 
   const login = async (email: string, pass: string) => {
     setIsLoading(true);
@@ -97,6 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.session) {
           setToken(data.session.access_token);
         }
+        setIsAuthModalOpen(false);
       }
     } finally {
       setIsLoading(false);
@@ -133,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.session) {
           setToken(data.session.access_token);
         }
+        setIsAuthModalOpen(false);
       }
     } finally {
       setIsLoading(false);
@@ -158,7 +177,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         logout,
-        isAuthenticated: !!user
+        isAuthenticated: !!user,
+        isAuthModalOpen,
+        openAuthModal,
+        closeAuthModal,
+        requireAuth
       }}
     >
       {children}

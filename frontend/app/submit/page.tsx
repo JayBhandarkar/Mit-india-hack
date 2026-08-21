@@ -1,18 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/context/AuthContext';
 import { FilePlus, ArrowRight, Loader2 } from 'lucide-react';
 
 export default function SubmitClaimPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [claimantName, setClaimantName] = useState(user?.name || '');
 
+  useEffect(() => {
+    if (user?.name && !claimantName) {
+      setClaimantName(user.name);
+    }
+  }, [user]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     if (!claimantName.trim()) {
       alert('Please enter policyholder claimant name.');
       return;
@@ -43,6 +53,12 @@ export default function SubmitClaimPage() {
     }
   };
 
+  const handleInputFocus = () => {
+    if (!user) {
+      requireAuth(() => {});
+    }
+  };
+
   return (
     <div className="max-w-xl mx-auto space-y-5">
       <div>
@@ -64,6 +80,7 @@ export default function SubmitClaimPage() {
             type="text"
             placeholder="e.g. Rahul Sharma"
             value={claimantName}
+            onFocus={handleInputFocus}
             onChange={e => setClaimantName(e.target.value)}
             className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 font-semibold text-sm text-slate-900 transition-colors"
             required
@@ -77,7 +94,7 @@ export default function SubmitClaimPage() {
         <div className="pt-2 flex justify-end">
           <button
             type="submit"
-            disabled={submitting || !claimantName.trim()}
+            disabled={submitting || (!user ? false : !claimantName.trim())}
             className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-6 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
           >
             {submitting ? (

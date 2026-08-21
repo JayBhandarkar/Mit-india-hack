@@ -43,7 +43,7 @@ export default function DocumentVerificationPage() {
 import { useAuth } from '@/lib/context/AuthContext';
 
 function DocumentVerificationContent() {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const searchParams = useSearchParams();
   const claimIdParam = searchParams.get('claim_id');
 
@@ -166,6 +166,10 @@ function DocumentVerificationContent() {
 
   // Trigger file picker for specific document slot
   const triggerUploadForSlot = (slotId: string) => {
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     if (!selectedClaim) {
       alert('Please select a claim card first.');
       return;
@@ -179,6 +183,10 @@ function DocumentVerificationContent() {
 
   // Handle direct file selection & automatic upload for slot
   const handleSlotFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     if (!selectedClaim || !e.target.files || e.target.files.length === 0) return;
 
     const file = e.target.files[0];

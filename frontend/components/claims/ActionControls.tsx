@@ -5,6 +5,8 @@ import { postClaimDecision } from '@/lib/api';
 import { CLAIM_STATUS_MAP, UI_TEXT } from '@/lib/constants/claims';
 import { CheckCircle2, ShieldAlert, Loader2 } from 'lucide-react';
 
+import { useAuth } from '@/lib/context/AuthContext';
+
 interface ActionControlsProps {
   claimId: string;
   currentStatus: string;
@@ -12,6 +14,7 @@ interface ActionControlsProps {
 }
 
 export default function ActionControls({ claimId, currentStatus, onStatusUpdated }: ActionControlsProps) {
+  const { user, requireAuth } = useAuth();
   const [loading, setLoading] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
@@ -21,10 +24,16 @@ export default function ActionControls({ claimId, currentStatus, onStatusUpdated
   };
 
   const handleAction = async (action: string, actionLabel: string) => {
+    if (!user) {
+      requireAuth(() => {});
+      return;
+    }
     setLoading(true);
     try {
       const updated = await postClaimDecision(claimId, action);
-      onStatusUpdated(updated.status);
+      if (updated && updated.status) {
+        onStatusUpdated(updated.status);
+      }
       setSavedMessage(`Claim decision recorded: ${actionLabel}`);
       setTimeout(() => setSavedMessage(null), 3500);
     } catch (e) {
