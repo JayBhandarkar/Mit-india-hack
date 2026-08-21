@@ -21,10 +21,33 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('claimpilot_user_profile');
+        return saved ? JSON.parse(saved) : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
+
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+  const saveUserProfile = (profile: UserProfile | null, accessToken: string | null = null) => {
+    setUser(profile);
+    setToken(accessToken);
+    if (typeof window !== 'undefined') {
+      if (profile) {
+        localStorage.setItem('claimpilot_user_profile', JSON.stringify(profile));
+      } else {
+        localStorage.removeItem('claimpilot_user_profile');
+      }
+    }
+  };
 
   useEffect(() => {
     // 1. Check active Supabase Auth session
@@ -40,11 +63,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             avatar_url: userMeta.avatar_url || null,
             joined_at: session.user.created_at?.slice(0, 10)
           };
-          setUser(profile);
-          setToken(session.access_token);
+          saveUserProfile(profile, session.access_token);
         }
       } catch (err) {
-        console.warn('Supabase getSession error:', err);
+        console.warn('Supabase getSession note:', err);
       } finally {
         setIsLoading(false);
       }
@@ -63,12 +85,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatar_url: userMeta.avatar_url || null,
           joined_at: session.user.created_at?.slice(0, 10)
         };
-        setUser(profile);
-        setToken(session.access_token);
+        saveUserProfile(profile, session.access_token);
         setIsAuthModalOpen(false);
       } else {
-        setUser(null);
-        setToken(null);
+        saveUserProfile(null, null);
       }
       setIsLoading(false);
     });
@@ -110,10 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatar_url: userMeta.avatar_url || null,
           joined_at: data.user.created_at?.slice(0, 10)
         };
-        setUser(profile);
-        if (data.session) {
-          setToken(data.session.access_token);
-        }
+        saveUserProfile(profile, data.session?.access_token || null);
         setIsAuthModalOpen(false);
       }
     } finally {
@@ -147,10 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatar_url: null,
           joined_at: data.user.created_at?.slice(0, 10)
         };
-        setUser(profile);
-        if (data.session) {
-          setToken(data.session.access_token);
-        }
+        saveUserProfile(profile, data.session?.access_token || null);
         setIsAuthModalOpen(false);
       }
     } finally {
@@ -162,10 +176,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await supabase.auth.signOut();
     } catch (err) {
-      console.warn('Sign out warning:', err);
+      console.warn('Sign out note:', err);
     }
-    setUser(null);
-    setToken(null);
+    saveUserProfile(null, null);
   };
 
   return (

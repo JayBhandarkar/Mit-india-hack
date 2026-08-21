@@ -10,17 +10,17 @@ import { useAuth } from '@/lib/context/AuthContext';
 import { RefreshCw } from 'lucide-react';
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
-    fetchAllClaims(user.email).then(data => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then(data => {
       setClaims(data);
       setLoading(false);
     });
-  }, [user]);
+  }, [user, authLoading]);
 
   const total = claims.length;
   const pendingReview = claims.filter(c => c.status === 'REVIEW' || c.status === 'MORE_INFO').length;

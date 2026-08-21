@@ -9,17 +9,17 @@ import { useAuth } from '@/lib/context/AuthContext';
 import { ShieldAlert, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export default function FraudAlertsPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
-    fetchAllClaims(user.email).then(data => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then(data => {
       setClaims(data.filter(c => c.fraud_risk?.risk_level === 'HIGH' || c.fraud_risk?.risk_level === 'MEDIUM'));
       setLoading(false);
     });
-  }, [user]);
+  }, [user, authLoading]);
 
   return (
     <div className="space-y-5">

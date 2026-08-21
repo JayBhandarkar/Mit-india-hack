@@ -8,17 +8,17 @@ import { useAuth } from '@/lib/context/AuthContext';
 import { FileText, RefreshCw } from 'lucide-react';
 
 export default function ClaimsQueuePage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
-    fetchAllClaims(user.email).then(data => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then(data => {
       setClaims(data);
       setLoading(false);
     });
-  }, [user]);
+  }, [user, authLoading]);
 
   return (
     <div className="space-y-5">

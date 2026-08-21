@@ -10,7 +10,7 @@ import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, Fil
 import { useAuth } from '@/lib/context/AuthContext';
 
 function CostEstimationContent() {
-  const { user, requireAuth } = useAuth();
+  const { user, isLoading: authLoading, requireAuth } = useAuth();
   const searchParams = useSearchParams();
   const queryClaimId = searchParams.get('claimId');
 
@@ -25,8 +25,8 @@ function CostEstimationContent() {
   const [lastImageName, setLastImageName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
-    fetchAllClaims(user.email).then(data => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then(data => {
       setClaims(data);
       if (data.length > 0) {
         const activeId = queryClaimId && data.some(c => c.id === queryClaimId)
@@ -39,7 +39,7 @@ function CostEstimationContent() {
       }
       setLoading(false);
     });
-  }, [user, queryClaimId]);
+  }, [user, authLoading, queryClaimId]);
 
   useEffect(() => {
     if (!selectedClaimId) return;

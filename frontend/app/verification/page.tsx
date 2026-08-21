@@ -43,7 +43,7 @@ export default function DocumentVerificationPage() {
 import { useAuth } from '@/lib/context/AuthContext';
 
 function DocumentVerificationContent() {
-  const { user, requireAuth } = useAuth();
+  const { user, isLoading: authLoading, requireAuth } = useAuth();
   const searchParams = useSearchParams();
   const claimIdParam = searchParams.get('claim_id');
 
@@ -65,8 +65,8 @@ function DocumentVerificationContent() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadClaimsData = () => {
-    if (!user) return;
-    fetchAllClaims(user.email).then((data) => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then((data) => {
       setClaims(data);
       
       const savedClaimId = typeof window !== 'undefined' ? sessionStorage.getItem('active_claim_id') : null;
@@ -96,7 +96,7 @@ function DocumentVerificationContent() {
 
   useEffect(() => {
     loadClaimsData();
-  }, [user, claimIdParam]);
+  }, [user, authLoading, claimIdParam]);
 
   useEffect(() => {
     if (!selectedClaimId) {

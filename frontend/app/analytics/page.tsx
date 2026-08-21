@@ -8,17 +8,17 @@ import { useAuth } from '@/lib/context/AuthContext';
 import { BarChart2, RefreshCw } from 'lucide-react';
 
 export default function ReportsPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [claims, setClaims] = useState<ClaimItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
-    fetchAllClaims(user.email).then(data => {
+    if (authLoading) return;
+    fetchAllClaims(user?.email).then(data => {
       setClaims(data);
       setLoading(false);
     });
-  }, [user]);
+  }, [user, authLoading]);
 
   const total = claims.length;
   const approved = claims.filter(c => c.status === 'APPROVED' || c.status === 'SETTLED').length;
