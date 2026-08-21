@@ -1,0 +1,12 @@
+{
+  "CLM-2026-TEST": [
+    {
+      "id": "doc_1",
+      "filename": "claim_form.png",
+      "doc_type": "claim_form",
+      "extracted_json": {
+        "test": true
+      }
+    }
+  ]
+}

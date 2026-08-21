@@ -1,0 +1,48 @@
+{
+  "file_name": "legal-claim-form.Pyw9D9lw_Z1mC291.webp",
+  "engine": "AI Vision Document Engine v1.0",
+  "status": "SUCCESS",
+  "extracted_json": {
+    "document_type": "CLAIM_FORM",
+    "confidence_score": 0.99,
+    "extracted_text_lines": [
+      "INSURANCE CLAIM FORM",
+      "Please complete all sections of this form accurately and in full.",
+      "Claim No. CLM-48217",
+      "Claimant Helena Brookes",
+      "Policy No. PL-9920-447",
+      "Date of loss 09/02/2026",
+      "Type of claim Escape of water",
+      "Amount claimed \u00a312,450.00",
+      "Details of loss",
+      "Please provide a brief description of how the loss occurred and any other relevant information.",
+      "Declaration",
+      "I confirm that the information provided on this form is true and complete to the best of my knowledge.",
+      "Signature Helena Brookes",
+      "Date 15/02/2026"
+    ],
+    "extracted_fields": {
+      "registration_number": "",
+      "policy_number": "PL-9920-447",
+      "driving_licence_number": "",
+      "claimant_name": "Helena Brookes",
+      "vehicle_model": "",
+      "chassis_number": "",
+      "engine_number": "",
+      "incident_date": "09/02/2026",
+      "incident_location": ""
+    }
+  },
+  "raw_text_content": "INSURANCE CLAIM FORM\nPlease complete all sections of this form accurately and in full.\nClaim No. CLM-48217\nClaimant Helena Brookes\nPolicy No. PL-9920-447\nDate of loss 09/02/2026\nType of claim Escape of water\nAmount claimed \u00a312,450.00\nDetails of loss\nPlease provide a brief description of how the loss occurred and any other relevant information.\nDeclaration\nI confirm that the information provided on this form is true and complete to the best of my knowledge.\nSignature Helena Brookes\nDate 15/02/2026",
+  "extracted_fields": {
+    "registration_number": "",
+    "policy_number": "PL-9920-447",
+    "driving_licence_number": "",
+    "claimant_name": "Helena Brookes",
+    "vehicle_model": "",
+    "chassis_number": "",
+    "engine_number": "",
+    "incident_date": "09/02/2026",
+    "incident_location": ""
+  }
+}

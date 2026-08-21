@@ -1,324 +1,451 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims, fetchClaimById, fetchClaimOcrJson } from '@/lib/api';
-import CrossDocMatrix from '@/components/claims/CrossDocMatrix';
+import { ClaimItem } from '@/types/claim';
 import OcrJsonViewer from '@/components/claims/OcrJsonViewer';
-import { FileCheck2, Upload, FileText, X, CheckCircle2, ArrowRight, RefreshCw, AlertCircle, PlusCircle, Layers } from 'lucide-react';
+import { 
+  Upload, 
+  RefreshCw, 
+  FileText, 
+  X,
+  Sparkles,
+  Eye,
+  CheckCircle2,
+  Inbox,
+  Plus
+} from 'lucide-react';
+
+interface ClaimDocItem {
+  id: string;
+  filename: string;
+  uploaded_at?: string;
+  extracted_json?: any;
+  doc_type?: string;
+}
 
 const REQUIRED_DOCS = [
-  { key: 'CLAIM_FORM', label: 'Motor Claim Form', desc: 'Signed form (PDF / JPG)' },
-  { key: 'RC_BOOK', label: 'Registration Certificate (RC)', desc: 'Vehicle RC Book scan' },
-  { key: 'DRIVING_LICENCE', label: 'Driving Licence (DL)', desc: 'Driver licence front & back' },
-  { key: 'POLICY', label: 'Insurance Policy Schedule', desc: 'Active policy document' },
+  { id: 'claim_form', label: 'Claim Form' },
+  { id: 'rc_book', label: 'RC Book' },
+  { id: 'dl', label: 'Driving Licence' },
+  { id: 'policy', label: 'Insurance Policy' }
 ];
+
+export default function DocumentVerificationPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Loading Document Workspace...</div>}>
+      <DocumentVerificationContent />
+    </Suspense>
+  );
+}
 
 function DocumentVerificationContent() {
   const searchParams = useSearchParams();
-  const queryClaimId = searchParams.get('claimId');
+  const claimIdParam = searchParams.get('claim_id');
 
   const [claims, setClaims] = useState<ClaimItem[]>([]);
-  const [selectedClaimId, setSelectedClaimId] = useState<string>(queryClaimId || '');
+  const [selectedClaimId, setSelectedClaimId] = useState<string>('');
   const [selectedClaim, setSelectedClaim] = useState<ClaimItem | null>(null);
+  
+  // Dynamic Uploaded Documents List for Selected Claim
+  const [uploadedDocs, setUploadedDocs] = useState<ClaimDocItem[]>([]);
+  const [selectedDocFilename, setSelectedDocFilename] = useState<string>('');
+
   const [ocrBundle, setOcrBundle] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [activeUploadSlot, setActiveUploadSlot] = useState<string>('');
 
-  useEffect(() => {
-    fetchAllClaims().then(data => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadClaimsData = () => {
+    fetchAllClaims().then((data) => {
       setClaims(data);
-      if (data.length > 0) {
-        const activeId = queryClaimId && data.some(c => c.id === queryClaimId)
-          ? queryClaimId
-          : data[0].id;
-        setSelectedClaimId(activeId);
+      
+      const savedClaimId = typeof window !== 'undefined' ? sessionStorage.getItem('active_claim_id') : null;
+      let targetId = '';
+
+      if (claimIdParam && data.some(c => c.id === claimIdParam)) {
+        targetId = claimIdParam;
+      } else if (savedClaimId && data.some(c => c.id === savedClaimId)) {
+        targetId = savedClaimId;
+      } else if (data.length > 0) {
+        targetId = data[0].id;
+      }
+
+      if (targetId) {
+        setSelectedClaimId(targetId);
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem('active_claim_id', targetId);
+        }
+      } else {
+        setSelectedClaimId('');
+        setSelectedClaim(null);
+        setOcrBundle(null);
       }
       setLoading(false);
     });
-  }, [queryClaimId]);
+  };
 
   useEffect(() => {
-    if (!selectedClaimId) return;
-    fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
-    fetchClaimOcrJson(selectedClaimId).then(ocr => setOcrBundle(ocr));
+    loadClaimsData();
+  }, [claimIdParam]);
+
+  useEffect(() => {
+    if (!selectedClaimId) {
+      setSelectedClaim(null);
+      setOcrBundle(null);
+      setUploadedDocs([]);
+      return;
+    }
+
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('active_claim_id', selectedClaimId);
+    }
+
+    setLoading(true);
+    const fallbackClaim = claims.find(c => c.id === selectedClaimId || c.claim_number === selectedClaimId) || claims[0] || null;
+    setSelectedClaim(fallbackClaim);
+
+    Promise.all([
+      fetchClaimById(selectedClaimId),
+      fetchClaimOcrJson(selectedClaimId)
+    ]).then(([claimData, ocrData]) => {
+      if (claimData && Object.keys(claimData).length > 0) {
+        setSelectedClaim(claimData);
+      } else if (fallbackClaim) {
+        setSelectedClaim(fallbackClaim);
+      }
+
+      // Parse uploaded documents list from claimData & deduplicate
+      let docs: ClaimDocItem[] = [];
+      if (claimData && claimData.documents && claimData.documents.length > 0) {
+        docs = claimData.documents as any;
+      } else if (ocrData && ocrData.file_name) {
+        docs = [{ id: 'doc_1', filename: ocrData.file_name, extracted_json: ocrData }];
+      }
+
+      // Deduplicate docs by filename
+      const uniqueDocs = Array.from(
+        new Map(docs.map(d => [d.filename, d])).values()
+      );
+
+      setUploadedDocs(uniqueDocs);
+      
+      if (uniqueDocs.length > 0) {
+        setSelectedDocFilename(uniqueDocs[0].filename);
+        setOcrBundle(uniqueDocs[0].extracted_json || ocrData);
+      } else {
+        setOcrBundle(ocrData && Object.keys(ocrData).length > 0 ? ocrData : null);
+      }
+
+      setLoading(false);
+    });
   }, [selectedClaimId]);
 
-  const handleFilesSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setAttachedFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+  // Switch selected claim and persist to sessionStorage
+  const handleSelectClaim = (claimId: string) => {
+    setSelectedClaimId(claimId);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('active_claim_id', claimId);
     }
   };
 
-  const removeFile = (idx: number) => {
-    setAttachedFiles(prev => prev.filter((_, i) => i !== idx));
+  // Update displayed OCR bundle whenever selected document filename changes
+  const handleSelectDocumentCard = (doc: ClaimDocItem) => {
+    setSelectedDocFilename(doc.filename);
+    if (doc.extracted_json) {
+      setOcrBundle(doc.extracted_json);
+    }
   };
 
-  const handleUploadDocs = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (attachedFiles.length === 0) return;
-    setUploading(true);
-    setTimeout(() => {
-      setUploading(false);
-      setSuccessMessage(`Successfully processed & extracted OCR fields for ${attachedFiles.length} document(s).`);
-      setAttachedFiles([]);
-      if (selectedClaimId) {
-        fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
-        fetchClaimOcrJson(selectedClaimId).then(ocr => setOcrBundle(ocr));
-      }
-    }, 900);
+  // Trigger file picker for specific document slot
+  const triggerUploadForSlot = (slotId: string) => {
+    if (!selectedClaim) {
+      alert('Please select a claim card first.');
+      return;
+    }
+    setActiveUploadSlot(slotId);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px] text-slate-500 text-xs font-semibold">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-indigo-600" />
-        <span>Loading Claims for Document Verification...</span>
-      </div>
-    );
-  }
+  // Handle direct file selection & automatic upload for slot
+  const handleSlotFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!selectedClaim || !e.target.files || e.target.files.length === 0) return;
+
+    const file = e.target.files[0];
+    const category = activeUploadSlot || 'general';
+
+    // Duplicate check
+    const isDup = uploadedDocs.some(d => d.filename.toLowerCase() === file.name.toLowerCase());
+    if (isDup) {
+      alert(`File '${file.name}' has already been uploaded for this claim.`);
+      return;
+    }
+
+    setExtracting(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('claim_id', selectedClaim.id);
+      formData.append('doc_category', category);
+
+      const res = await fetch('http://localhost:8000/api/v1/claims/ocr-extract', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!res.ok) throw new Error('HTTP error ' + res.status);
+      const jsonPayload = await res.json();
+
+      setOcrBundle(jsonPayload);
+      
+      const newDocItem: ClaimDocItem = {
+        id: 'doc_' + Date.now(),
+        filename: file.name,
+        doc_type: category,
+        extracted_json: jsonPayload
+      };
+
+      setUploadedDocs(prev => {
+        const filtered = prev.filter(d => d.filename !== file.name);
+        return [newDocItem, ...filtered];
+      });
+
+      setSelectedDocFilename(file.name);
+      loadClaimsData();
+    } catch (err) {
+      console.error('Error connecting to FastAPI Vision server:', err);
+      alert('Could not connect to FastAPI backend server on http://localhost:8000.');
+    } finally {
+      setExtracting(false);
+      setActiveUploadSlot('');
+    }
+  };
+
+  // Deduplicate uploaded docs for rendering
+  const uniqueUploadedDocs = Array.from(
+    new Map(uploadedDocs.map(d => [d.filename, d])).values()
+  );
+
+  // Check if document slot is submitted
+  const isDocSlotSubmitted = (slotId: string) => {
+    return uniqueUploadedDocs.some(d => {
+      if (d.doc_type === slotId) return true;
+      const fn = d.filename.toLowerCase();
+      if (slotId === 'claim_form') return fn.includes('claim') || fn.includes('form');
+      if (slotId === 'rc_book') return fn.includes('rc') || fn.includes('registration');
+      if (slotId === 'dl') return fn.includes('dl') || fn.includes('licence') || fn.includes('license');
+      if (slotId === 'policy') return fn.includes('policy') || fn.includes('schedule');
+      return false;
+    });
+  };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="border-b border-slate-200 pb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Hidden File Input Triggered by Per-Document Upload Buttons */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleSlotFileSelected}
+        accept="image/*,.pdf"
+        className="hidden"
+      />
+
+      {/* Clean Header */}
+      <div className="border-b border-slate-200/80 pb-3 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <FileCheck2 className="w-5 h-5 text-indigo-600" />
-            <span>Document Verification</span>
+            <FileText className="w-5 h-5 text-indigo-600" />
+            <span>Document Verification & Field Extractor Matrix</span>
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Select any claim to upload documents, run Docling + Surya OCR, and cross-check records
+            Select a claim record below to view uploaded document files and AI Vision extractions
           </p>
         </div>
-        <Link
-          href="/estimation"
-          className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg transition-colors shadow-xs"
-        >
-          <span>Next: Cost Estimation</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
       </div>
 
-      {claims.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-4">
-          <FileText className="w-10 h-10 text-slate-400 mx-auto" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">No Claims Registered Yet</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Please create a new claim first before uploading and verifying documents.
-            </p>
-          </div>
-          <Link
-            href="/submit"
-            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xs"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Register New Claim</span>
-          </Link>
+      {loading ? (
+        <div className="flex items-center justify-center min-h-[300px] text-slate-500 text-xs font-semibold">
+          <RefreshCw className="w-4 h-4 animate-spin mr-2 text-indigo-600" />
+          <span>Loading Claims Records from Database...</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Select Claim */}
-          <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Select Claim ({claims.length})
-                </h2>
-                <Link href="/submit" className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800">
-                  + New Claim
-                </Link>
-              </div>
-
-              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-                {claims.map((c) => {
+        <div className="space-y-5">
+          {/* TOP TOOLBAR: REAL DB CLAIMS HORIZONTAL STRIP */}
+          <div className="bg-[#F4F4F6] border border-slate-200/80 p-3 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-2xs">
+            {/* Horizontal Scrollable Real Claims Cards */}
+            <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-thin py-0.5 px-1 flex-1">
+              {claims.length === 0 ? (
+                <div className="text-xs text-slate-500 font-medium px-3 py-1">
+                  No claims registered in database. Register a claim to begin.
+                </div>
+              ) : (
+                claims.map((c) => {
                   const isSelected = c.id === selectedClaimId;
                   return (
                     <button
                       key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedClaimId(c.id);
-                        setSuccessMessage(null);
-                      }}
-                      className={`w-full text-left p-3 rounded-lg border transition-all text-xs cursor-pointer ${
+                      onClick={() => handleSelectClaim(c.id)}
+                      className={'flex flex-col gap-1 p-3 rounded-xl border text-left min-w-[210px] max-w-[240px] shrink-0 transition-all cursor-pointer shadow-2xs ' + (
                         isSelected
-                          ? 'bg-indigo-50/50 border-indigo-500 ring-1 ring-indigo-500/20'
-                          : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
-                      }`}
+                          ? 'bg-white border-indigo-600 ring-2 ring-indigo-500/20'
+                          : 'bg-white/80 border-slate-200 hover:bg-white hover:border-slate-300'
+                      )}
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-slate-900">{c.claim_number}</span>
-                        <span className="text-[10px] font-semibold text-slate-400">{c.incident_date}</span>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {c.claim_number}
+                          </span>
+                        </div>
+                        {isSelected && (
+                          <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0"></span>
+                        )}
                       </div>
-                      <span className="font-semibold text-slate-800 block truncate">{c.claimant_name}</span>
-                      <span className="text-[11px] text-slate-500 block truncate mt-0.5">
-                        {c.vehicle_no} • {c.vehicle_model}
-                      </span>
+
+                      <div className="text-[11px] text-slate-600 font-semibold truncate mt-0.5">
+                        {c.claimant_name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono truncate">
+                        {c.vehicle_no}
+                      </div>
                     </button>
                   );
-                })}
-              </div>
+                })
+              )}
             </div>
+
+            {/* Counter Badge */}
+            {claims.length > 0 && (
+              <div className="shrink-0 px-3 py-1 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 font-mono self-end sm:self-auto shadow-2xs">
+                Claim {claims.findIndex(c => c.id === selectedClaimId) + 1} of {claims.length}
+              </div>
+            )}
           </div>
 
-          {/* Right Column: Document Upload & Verification Details */}
-          <div className="lg:col-span-2 space-y-5">
-            {selectedClaim && (
-              <>
-                {/* Active Claim Info Strip */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shadow-xs">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Selected Claim</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.claim_number}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Claimant</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.claimant_name}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Vehicle</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.vehicle_no}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Policy</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.policy_no}</span>
-                  </div>
+          {/* WORKSPACE FOR SELECTED CLAIM RECORD */}
+          {!selectedClaim ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 shadow-xs">
+              <Inbox className="w-8 h-8 mx-auto text-slate-300" />
+              <h3 className="text-sm font-bold text-slate-900">No Claim Selected</h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                Select a claim card from the top row to upload documents and extract structured fields.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-6">
+              {/* Selected Claim Banner */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">{selectedClaim.claim_number}</h2>
+                  <p className="text-xs text-slate-500 font-medium mt-1">
+                    Policyholder: <strong>{selectedClaim.claimant_name}</strong> • Reg No: <strong>{selectedClaim.vehicle_no}</strong> • Policy No: <strong>{selectedClaim.policy_no}</strong>
+                  </p>
                 </div>
+              </div>
 
-                {/* Document Upload Box for Selected Claim */}
-                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 shadow-xs">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div>
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Upload Documents for {selectedClaim.claim_number}
-                      </h2>
-                      <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        Select and upload all required policy & identification documents at once
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {attachedFiles.length} Selected
-                    </span>
-                  </div>
+              {/* REQUIRED DOCUMENT VERIFICATION STATUS CHECKLIST WITH DIRECT UPLOAD BUTTONS */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  REQUIRED DOCUMENT VERIFICATION STATUS
+                </span>
 
-                  {successMessage && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs font-semibold flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>{successMessage}</span>
-                    </div>
-                  )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {REQUIRED_DOCS.map((slot) => {
+                    const isSubmitted = isDocSlotSubmitted(slot.id);
+                    const isUploadingThisSlot = extracting && activeUploadSlot === slot.id;
 
-                  {/* Required Documents Checklist */}
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Required Documents Checklist:
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 font-medium">
-                      {REQUIRED_DOCS.map((req, idx) => (
-                        <div key={idx} className="flex items-start gap-2">
-                          <span className="text-indigo-600 font-bold">•</span>
-                          <div>
-                            <strong className="text-slate-900">{req.label}:</strong>{' '}
-                            <span className="text-slate-500 text-[11px]">{req.desc}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleUploadDocs} className="space-y-4">
-                    <label className="border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/10 rounded-xl p-6 text-center block cursor-pointer transition-all">
-                      <Upload className="w-7 h-7 mx-auto text-indigo-600 mb-2" />
-                      <span className="text-xs font-bold text-slate-800 block">
-                        Click to Select Multiple Claim Documents
-                      </span>
-                      <span className="text-[11px] text-slate-500 block mt-0.5">
-                        Upload Claim Form, RC Book, Driving Licence, or Policy Schedule (PDF, JPG, PNG)
-                      </span>
-                      <input
-                        type="file"
-                        multiple
-                        accept=".pdf,image/*"
-                        className="hidden"
-                        onChange={handleFilesSelect}
-                      />
-                    </label>
-
-                    {attachedFiles.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap gap-2">
-                          {attachedFiles.map((f, idx) => (
-                            <div
-                              key={idx}
-                              className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-800 text-xs px-3 py-1.5 rounded-lg"
-                            >
-                              <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                              <span className="font-semibold truncate max-w-[180px]">{f.name}</span>
-                              <button
-                                type="button"
-                                onClick={() => removeFile(idx)}
-                                className="text-slate-400 hover:text-rose-600 ml-1 transition-colors"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="flex justify-end pt-1">
+                    return (
+                      <div
+                        key={slot.id}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between shadow-2xs"
+                      >
+                        <span className="text-xs font-bold text-slate-900">{slot.label}</span>
+                        
+                        {isSubmitted ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>SUBMITTED</span>
+                          </span>
+                        ) : (
                           <button
-                            type="submit"
-                            disabled={uploading}
-                            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-5 py-2 rounded-lg shadow-xs transition-colors"
+                            type="button"
+                            onClick={() => triggerUploadForSlot(slot.id)}
+                            disabled={extracting}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                           >
-                            {uploading ? (
+                            {isUploadingThisSlot ? (
                               <>
                                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                <span>Running OCR Intelligence...</span>
+                                <span>Uploading...</span>
                               </>
                             ) : (
                               <>
-                                <Upload className="w-3.5 h-3.5" />
-                                <span>Process & Verify Documents</span>
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Upload</span>
                               </>
                             )}
                           </button>
-                        </div>
+                        )}
                       </div>
-                    )}
-                  </form>
+                    );
+                  })}
                 </div>
+              </div>
 
-                {/* Docling + Surya OCR JSON Extracted Output */}
-                {ocrBundle && <OcrJsonViewer ocrBundle={ocrBundle} />}
+              {/* UPLOADED DOCUMENTS LIST FOR SELECTED CLAIM */}
+              {uniqueUploadedDocs.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-indigo-600" />
+                    <span>Uploaded Documents ({uniqueUploadedDocs.length})</span>
+                  </h3>
 
-                {/* Interactive Verification Matrix & Extracted Fields */}
-                <CrossDocMatrix
-                  documents={selectedClaim.documents || []}
-                  discrepancies={selectedClaim.discrepancies || []}
-                  claimantName={selectedClaim.claimant_name}
-                  vehicleNo={selectedClaim.vehicle_no}
-                  policyNo={selectedClaim.policy_no}
-                />
-              </>
-            )}
-          </div>
+                  {/* Clean Single Grid of Unique Uploaded Document Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {uniqueUploadedDocs.map((doc, idx) => {
+                      const isSelectedDoc = selectedDocFilename === doc.filename;
+                      return (
+                        <div
+                          key={doc.id || idx}
+                          onClick={() => handleSelectDocumentCard(doc)}
+                          className={'p-3.5 rounded-xl border text-left cursor-pointer transition-all space-y-1.5 ' + (
+                            isSelectedDoc
+                              ? 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 shadow-xs'
+                              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                          )}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
+                            <span className="text-xs font-bold text-slate-900 truncate">{doc.filename}</span>
+                          </div>
+                          <span className="text-[11px] text-slate-500 font-mono block truncate">
+                            {doc.uploaded_at || 'Stored in Supabase Cloud DB'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* REAL EXTRACTED FIELDS CARDS */}
+              {ocrBundle && (
+                <div className="pt-4 border-t border-slate-100">
+                  <OcrJsonViewer ocrBundle={ocrBundle} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
-  );
-}
-
-export default function DocumentVerificationPage() {
-  return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Loading Document Verification...</div>}>
-      <DocumentVerificationContent />
-    </Suspense>
   );
 }

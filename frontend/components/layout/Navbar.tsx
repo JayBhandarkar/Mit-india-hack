@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Search, Plus, User, LogOut, ChevronDown } from 'lucide-react';
+import { Search, Plus, LogOut, ChevronDown } from 'lucide-react';
 import { APP_CONFIG } from '@/lib/constants/claims';
 import { useAuth } from '@/lib/context/AuthContext';
 

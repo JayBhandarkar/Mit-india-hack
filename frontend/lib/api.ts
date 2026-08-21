@@ -16,15 +16,15 @@ export async function fetchAllClaims(): Promise<ClaimItem[]> {
   }
 }
 
-export async function fetchClaimById(claimId: string): Promise<ClaimItem | null> {
+export async function fetchClaimById(id: string): Promise<ClaimItem | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/claims/${claimId}`, {
+    const res = await fetch(`${API_BASE_URL}/claims/${id}`, {
       cache: 'no-store'
     });
     if (!res.ok) return null;
     return await res.json();
   } catch (error) {
-    console.warn(`Error fetching claim ${claimId}:`, error);
+    console.warn(`Error fetching claim ${id}:`, error);
     return null;
   }
 }
@@ -41,14 +41,19 @@ export async function submitClaim(formData: FormData): Promise<ClaimItem> {
   return await res.json();
 }
 
-export async function postClaimDecision(claimId: string, action: string): Promise<ClaimItem> {
-  const res = await fetch(`${API_BASE_URL}/claims/${claimId}/decision`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action })
-  });
-  if (!res.ok) throw new Error('Decision update failed');
-  return await res.json();
+export async function postClaimDecision(claimId: string, action: string, note?: string): Promise<ClaimItem | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/claims/${claimId}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, notes: note })
+    });
+    if (!res.ok) throw new Error('Decision update failed');
+    return await res.json();
+  } catch (error) {
+    console.error('Error posting claim decision:', error);
+    return null;
+  }
 }
 
 export async function fetchClaimOcrJson(claimId: string): Promise<any> {
