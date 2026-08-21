@@ -141,37 +141,50 @@ class SupabaseCloudDatabase:
         if not self.client or not claim_id:
             return None
         try:
-            base_id = claim_id.split("#DOC#")[0]
-            res = self.client.table("claims").select("*").like("claim_number", f"{base_id}%").order("created_at", desc=True).execute()
+            raw_id = claim_id.split("#DOC#")[0].strip()
             
-            if res.data and len(res.data) > 0:
-                primary_record = None
-                docs_list = []
-                
+            # 1. Search by exact ID or claim_number
+            primary_record = None
+            
+            # Check by claim_number first
+            res = self.client.table("claims").select("*").like("claim_number", f"{raw_id}%").order("created_at", desc=True).execute()
+            if res.data:
                 for item in res.data:
-                    c_num = item.get("claim_number", "")
-                    if "#DOC#" in c_num:
-                        loc = item.get("incident_location", "")
-                        if "||DOCS:" in loc:
-                            try:
-                                doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
-                                existing_fn = [d.get("filename") for d in docs_list]
-                                if doc_obj.get("filename") not in existing_fn:
-                                    docs_list.append(doc_obj)
-                            except Exception:
-                                pass
-                    else:
-                        if not primary_record:
-                            primary_record = item
+                    if "#DOC#" not in item.get("claim_number", ""):
+                        primary_record = item
+                        break
+            
+            # If not found, check by primary UUID id
+            if not primary_record:
+                res_id = self.client.table("claims").select("*").eq("id", raw_id).execute()
+                if res_id.data:
+                    primary_record = res_id.data[0]
+            
+            if not primary_record:
+                return None
 
-                if not primary_record and len(res.data) > 0:
-                    primary_record = res.data[0]
+            claim_num = primary_record.get("claim_number", "")
+            base_claim_id = claim_num.split("#DOC#")[0] if claim_num else raw_id
 
-                if primary_record:
-                    loc_clean = primary_record.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
-                    primary_record["incident_location"] = loc_clean
-                    primary_record["documents"] = docs_list
-                    return primary_record
+            # 2. Fetch all attached document rows for this claim
+            docs_list = []
+            doc_res = self.client.table("claims").select("*").like("claim_number", f"{base_claim_id}#DOC#%").order("created_at", desc=True).execute()
+            if doc_res.data:
+                for doc_row in doc_res.data:
+                    loc = doc_row.get("incident_location", "")
+                    if "||DOCS:" in loc:
+                        try:
+                            doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
+                            existing_fn = [d.get("filename") for d in docs_list]
+                            if doc_obj.get("filename") not in existing_fn:
+                                docs_list.append(doc_obj)
+                        except Exception:
+                            pass
+
+            loc_clean = primary_record.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
+            primary_record["incident_location"] = loc_clean
+            primary_record["documents"] = docs_list
+            return primary_record
         except Exception as e:
             print(f"[NOTE] Fetching claim by ID from Supabase: {e}")
         return None
