@@ -8,7 +8,7 @@ from typing import Dict, Any
 from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv("/Users/samarth/PROJECTS/mit-india/backend/.env")
+load_dotenv()  # loads .env from current working directory or any parent
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,11 @@ class OpenAiVisionEngine:
     structured JSON fields & text lines with ZERO hallucination.
     """
 
-    def __init__(self, storage_dir: str = "/Users/samarth/PROJECTS/mit-india/backend/app/db/extracted_json"):
-        self.storage_dir = storage_dir
+    def __init__(self, storage_dir: str = ""):
+        # Default to app/db/extracted_json relative to this file's location
+        if not storage_dir:
+            storage_dir = os.path.join(os.path.dirname(__file__), "..", "db", "extracted_json")
+        self.storage_dir = os.path.abspath(storage_dir)
         os.makedirs(self.storage_dir, exist_ok=True)
         self.api_key = os.getenv("OPENAI_API_KEY", "")
         self.client = None
