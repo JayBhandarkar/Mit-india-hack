@@ -3,29 +3,29 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, FileText, PlusCircle, ShieldAlert, BarChart2, Settings } from 'lucide-react';
+import { LayoutDashboard, FileText, PlusCircle, FileCheck2, Calculator, BarChart2 } from 'lucide-react';
 
 const navItems = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
   { label: 'Claims', href: '/claims', icon: FileText },
   { label: 'New Claim', href: '/submit', icon: PlusCircle },
-  { label: 'Fraud Alerts', href: '/fraud', icon: ShieldAlert },
+  { label: 'Document Verification', href: '/verification', icon: FileCheck2 },
+  { label: 'Cost Estimation', href: '/estimation', icon: Calculator },
   { label: 'Reports', href: '/analytics', icon: BarChart2 },
-  { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-56 bg-white border-r border-slate-200 min-h-[calc(100vh-53px)] p-3 hidden md:block select-none">
+    <aside className="w-60 bg-white border-r border-slate-200 min-h-[calc(100vh-53px)] p-3 hidden md:block select-none">
       <div className="space-y-1">
         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1 block">
           Navigation
         </span>
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href !== '/' && item.href !== '/claims/CLM-2026-9948' && pathname.startsWith(item.href)) || (item.label === 'Claims' && pathname.startsWith('/claims'));
+          const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
           return (
             <Link
               key={item.label}
