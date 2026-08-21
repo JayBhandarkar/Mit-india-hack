@@ -129,15 +129,20 @@ class SupabaseCloudDatabase:
                     for item in clean:
                         c_num = item.get("claim_number", "")
                         if c_num and "#DOC#" not in c_num:
+                            loc_raw = item.get("incident_location", "")
+                            loc_clean, doc_list, owner_email, repair_est = _decode_metadata_from_location(loc_raw)
                             if c_num not in claims_map:
-                                loc_raw = item.get("incident_location", "")
-                                loc_clean, doc_list, owner_email, repair_est = _decode_metadata_from_location(loc_raw)
                                 item["incident_location"] = loc_clean
                                 item["user_email"] = owner_email or ""
                                 item["documents"] = doc_list or []
                                 if repair_est:
                                     item["repair_estimate"] = repair_est
                                 claims_map[c_num] = item
+                            else:
+                                if repair_est and not claims_map[c_num].get("repair_estimate"):
+                                    claims_map[c_num]["repair_estimate"] = repair_est
+                                if owner_email and not claims_map[c_num].get("user_email"):
+                                    claims_map[c_num]["user_email"] = owner_email
 
                     for item in clean:
                         c_num = item.get("claim_number", "")
@@ -170,6 +175,8 @@ class SupabaseCloudDatabase:
                             
                             if repair_est and not claims_map[base_id].get("repair_estimate"):
                                 claims_map[base_id]["repair_estimate"] = repair_est
+                            if owner_email and not claims_map[base_id].get("user_email"):
+                                claims_map[base_id]["user_email"] = owner_email
                             if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
                                 claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
                             if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
@@ -181,7 +188,6 @@ class SupabaseCloudDatabase:
 
                     all_claims = list(claims_map.values())
                     
-                    # If user_email is provided, filter specifically for this logged-in user
                     if user_email:
                         target = user_email.strip().lower()
                         target_prefix = target.split("@")[0]
@@ -204,20 +210,33 @@ class SupabaseCloudDatabase:
         try:
             raw_id = claim_id.split("#DOC#")[0].strip()
             primary_record = None
+            repair_estimate = None
+            owner_email = None
             
             # Check by claim_number first
             res = self.client.table("claims").select("*").like("claim_number", f"{raw_id}%").order("created_at", desc=True).execute()
             if res.data:
                 for item in res.data:
-                    if "#DOC#" not in item.get("claim_number", ""):
+                    loc = item.get("incident_location", "")
+                    _, _, r_owner, r_est = _decode_metadata_from_location(loc)
+                    if r_est and not repair_estimate:
+                        repair_estimate = r_est
+                    if r_owner and not owner_email:
+                        owner_email = r_owner
+                    if "#DOC#" not in item.get("claim_number", "") and not primary_record:
                         primary_record = item
-                        break
             
             # If not found, check by primary UUID id
             if not primary_record:
                 res_id = self.client.table("claims").select("*").eq("id", raw_id).execute()
                 if res_id.data:
                     primary_record = res_id.data[0]
+                    loc = primary_record.get("incident_location", "")
+                    _, _, r_owner, r_est = _decode_metadata_from_location(loc)
+                    if r_est and not repair_estimate:
+                        repair_estimate = r_est
+                    if r_owner and not owner_email:
+                        owner_email = r_owner
             
             if not primary_record:
                 return None
@@ -227,23 +246,26 @@ class SupabaseCloudDatabase:
 
             # Fetch all attached document rows for this claim
             docs_list = []
-            repair_estimate = None
             doc_res = self.client.table("claims").select("*").like("claim_number", f"{base_claim_id}#DOC#%").order("created_at", desc=True).execute()
             if doc_res.data:
                 for doc_row in doc_res.data:
                     loc = doc_row.get("incident_location", "")
-                    loc_c, sub_docs, _, sub_est = _decode_metadata_from_location(loc)
+                    loc_c, sub_docs, sub_owner, sub_est = _decode_metadata_from_location(loc)
                     if sub_est and not repair_estimate:
                         repair_estimate = sub_est
+                    if sub_owner and not owner_email:
+                        owner_email = sub_owner
                     for d in sub_docs:
                         existing_fn = [ex.get("filename") for ex in docs_list]
                         if d.get("filename") not in existing_fn:
                             docs_list.append(d)
 
             loc_raw = primary_record.get("incident_location", "")
-            loc_clean, base_docs, owner_email, base_est = _decode_metadata_from_location(loc_raw)
+            loc_clean, base_docs, base_owner, base_est = _decode_metadata_from_location(loc_raw)
             if base_est and not repair_estimate:
                 repair_estimate = base_est
+            if base_owner and not owner_email:
+                owner_email = base_owner
 
             for d in base_docs:
                 existing_fn = [ex.get("filename") for ex in docs_list]
@@ -361,5 +383,3 @@ class SupabaseCloudDatabase:
 
 supabase_cloud_db = SupabaseCloudDatabase()
 supabase_service = supabase_cloud_db
-
-
