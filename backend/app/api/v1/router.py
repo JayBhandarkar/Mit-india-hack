@@ -1,0 +1,9 @@
+from fastapi import APIRouter
+from app.api.v1.claims import router as claims_router
+from app.api.v1.fraud import router as fraud_router
+from app.api.v1.ai_agent import router as ai_agent_router
+
+api_router = APIRouter()
+api_router.include_router(claims_router, prefix="/claims", tags=["Claims"])
+api_router.include_router(fraud_router, prefix="/fraud", tags=["Fraud Engine"])
+api_router.include_router(ai_agent_router, prefix="/agent", tags=["AI Agent"])
