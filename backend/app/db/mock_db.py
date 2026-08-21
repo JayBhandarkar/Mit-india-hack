@@ -206,5 +206,10 @@ class MockDatabase:
         """Alias for get_by_id for compatibility"""
         return self.get_by_id(claim_id)
 
+    def get_all_claims(self, user_email: Optional[str] = None) -> List[ClaimItem]:
+        """Alias for get_all for compatibility"""
+        return self.get_all(user_email=user_email)
+
 ClaimDatabase = MockDatabase
 claim_db = MockDatabase()
+
