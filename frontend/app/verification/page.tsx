@@ -57,6 +57,8 @@ function DocumentVerificationContent() {
   const [extracting, setExtracting] = useState(false);
   const [activeUploadSlot, setActiveUploadSlot] = useState<string>('');
 
+  // Permanent Client-side Cache to store uploaded docs by claim_id across card switches & reloads
+  const docCacheRef = useRef<Map<string, { docs: ClaimDocItem[]; bundle: any }>>(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadClaimsData = () => {
@@ -66,12 +68,12 @@ function DocumentVerificationContent() {
       const savedClaimId = typeof window !== 'undefined' ? sessionStorage.getItem('active_claim_id') : null;
       let targetId = '';
 
-      if (claimIdParam && data.some(c => c.id === claimIdParam)) {
+      if (claimIdParam && data.some(c => c.id === claimIdParam || c.claim_number === claimIdParam)) {
         targetId = claimIdParam;
-      } else if (savedClaimId && data.some(c => c.id === savedClaimId)) {
+      } else if (savedClaimId && data.some(c => c.id === savedClaimId || c.claim_number === savedClaimId)) {
         targetId = savedClaimId;
       } else if (data.length > 0) {
-        targetId = data[0].id;
+        targetId = data[0].claim_number || data[0].id;
       }
 
       if (targetId) {
@@ -104,40 +106,91 @@ function DocumentVerificationContent() {
       sessionStorage.setItem('active_claim_id', selectedClaimId);
     }
 
-    setLoading(true);
+    // Sync fallback claim
     const fallbackClaim = claims.find(c => c.id === selectedClaimId || c.claim_number === selectedClaimId) || claims[0] || null;
     setSelectedClaim(fallbackClaim);
 
+    // 1. Restore from localStorage if available (survives F5 browser refresh)
+    let localDocs: ClaimDocItem[] = [];
+    let localBundle: any = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('claim_cache_' + selectedClaimId);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          localDocs = parsed.docs || [];
+          localBundle = parsed.bundle || null;
+        }
+      } catch (e) {}
+    }
+
+    if (localDocs.length > 0 || localBundle) {
+      setUploadedDocs(localDocs);
+      setOcrBundle(localBundle);
+      if (localDocs.length > 0) {
+        setSelectedDocFilename(localDocs[0].filename);
+      }
+    } else if (docCacheRef.current.has(selectedClaimId)) {
+      const cached = docCacheRef.current.get(selectedClaimId)!;
+      setUploadedDocs(cached.docs);
+      setOcrBundle(cached.bundle);
+      if (cached.docs.length > 0) {
+        setSelectedDocFilename(cached.docs[0].filename);
+      }
+    }
+
+    setLoading(true);
     Promise.all([
       fetchClaimById(selectedClaimId),
       fetchClaimOcrJson(selectedClaimId)
     ]).then(([claimData, ocrData]) => {
-      if (claimData && Object.keys(claimData).length > 0) {
-        setSelectedClaim(claimData);
-      } else if (fallbackClaim) {
-        setSelectedClaim(fallbackClaim);
-      }
+      const activeClaim = (claimData && Object.keys(claimData).length > 0) ? claimData : fallbackClaim;
+      setSelectedClaim(activeClaim);
 
-      // Parse uploaded documents list from claimData & deduplicate
       let docs: ClaimDocItem[] = [];
-      if (claimData && claimData.documents && claimData.documents.length > 0) {
-        docs = claimData.documents as any;
+      if (activeClaim && activeClaim.documents && activeClaim.documents.length > 0) {
+        docs = (activeClaim.documents as any[]).map(d => ({
+          id: d.id || 'doc_' + Date.now(),
+          filename: d.filename || d.file_name || 'document.jpg',
+          doc_type: d.doc_type || d.document_type || 'general',
+          extracted_json: d.extracted_json || (d.extracted_fields ? { extracted_fields: d.extracted_fields } : null) || ocrData
+        }));
       } else if (ocrData && ocrData.file_name) {
         docs = [{ id: 'doc_1', filename: ocrData.file_name, extracted_json: ocrData }];
       }
 
-      // Deduplicate docs by filename
+      // Merge with localStorage docs
+      if (localDocs.length > docs.length) {
+        docs = localDocs;
+      }
+
       const uniqueDocs = Array.from(
         new Map(docs.map(d => [d.filename, d])).values()
       );
 
       setUploadedDocs(uniqueDocs);
       
-      if (uniqueDocs.length > 0) {
-        setSelectedDocFilename(uniqueDocs[0].filename);
-        setOcrBundle(uniqueDocs[0].extracted_json || ocrData);
-      } else {
-        setOcrBundle(ocrData && Object.keys(ocrData).length > 0 ? ocrData : null);
+      let bundleToSet = localBundle;
+      if (!bundleToSet) {
+        if (uniqueDocs.length > 0) {
+          setSelectedDocFilename(uniqueDocs[0].filename);
+          bundleToSet = uniqueDocs[0].extracted_json || (ocrData && Object.keys(ocrData).length > 0 ? ocrData : null);
+        } else {
+          bundleToSet = (ocrData && Object.keys(ocrData).length > 0) ? ocrData : null;
+        }
+      }
+
+      setOcrBundle(bundleToSet);
+
+      // Save to client cache & localStorage
+      if (uniqueDocs.length > 0 || bundleToSet) {
+        const cacheObj = { docs: uniqueDocs, bundle: bundleToSet };
+        docCacheRef.current.set(selectedClaimId, cacheObj);
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('claim_cache_' + selectedClaimId, JSON.stringify(cacheObj));
+          } catch (e) {}
+        }
       }
 
       setLoading(false);
@@ -154,9 +207,19 @@ function DocumentVerificationContent() {
 
   // Update displayed OCR bundle whenever selected document filename changes
   const handleSelectDocumentCard = (doc: ClaimDocItem) => {
-    setSelectedDocFilename(doc.filename);
+    const fn = doc.filename || (doc as any).file_name || 'document.jpg';
+    setSelectedDocFilename(fn);
     if (doc.extracted_json) {
       setOcrBundle(doc.extracted_json);
+      if (selectedClaimId) {
+        const cacheObj = { docs: uploadedDocs, bundle: doc.extracted_json };
+        docCacheRef.current.set(selectedClaimId, cacheObj);
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('claim_cache_' + selectedClaimId, JSON.stringify(cacheObj));
+          } catch (e) {}
+        }
+      }
     }
   };
 
@@ -181,7 +244,7 @@ function DocumentVerificationContent() {
     const category = activeUploadSlot || 'general';
 
     // Duplicate check
-    const isDup = uploadedDocs.some(d => d.filename.toLowerCase() === file.name.toLowerCase());
+    const isDup = uploadedDocs.some(d => (d.filename || (d as any).file_name || '').toLowerCase() === file.name.toLowerCase());
     if (isDup) {
       alert(`File '${file.name}' has already been uploaded for this claim.`);
       return;
@@ -192,7 +255,7 @@ function DocumentVerificationContent() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('claim_id', selectedClaim.id);
+      formData.append('claim_id', selectedClaim.claim_number || selectedClaim.id);
       formData.append('doc_category', category);
 
       const res = await fetch('http://localhost:8000/api/v1/claims/ocr-extract', {
@@ -212,12 +275,19 @@ function DocumentVerificationContent() {
         extracted_json: jsonPayload
       };
 
-      setUploadedDocs(prev => {
-        const filtered = prev.filter(d => d.filename !== file.name);
-        return [newDocItem, ...filtered];
-      });
-
+      const updatedDocsList = [newDocItem, ...uploadedDocs.filter(d => (d.filename || (d as any).file_name) !== file.name)];
+      setUploadedDocs(updatedDocsList);
       setSelectedDocFilename(file.name);
+
+      // Save to client cache & localStorage
+      const cacheObj = { docs: updatedDocsList, bundle: jsonPayload };
+      docCacheRef.current.set(selectedClaimId, cacheObj);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('claim_cache_' + selectedClaimId, JSON.stringify(cacheObj));
+        } catch (err) {}
+      }
+
       loadClaimsData();
     } catch (err) {
       console.error('Error connecting to FastAPI Vision server:', err);
@@ -230,14 +300,16 @@ function DocumentVerificationContent() {
 
   // Deduplicate uploaded docs for rendering
   const uniqueUploadedDocs = Array.from(
-    new Map(uploadedDocs.map(d => [d.filename, d])).values()
+    new Map(uploadedDocs.map(d => [d.filename || (d as any).file_name, d])).values()
   );
 
   // Check if document slot is submitted
   const isDocSlotSubmitted = (slotId: string) => {
     return uniqueUploadedDocs.some(d => {
-      if (d.doc_type === slotId) return true;
-      const fn = d.filename.toLowerCase();
+      const docCat = d.doc_type || (d as any).document_type || '';
+      if (docCat === slotId) return true;
+      const fn = (d.filename || (d as any).file_name || '').toLowerCase();
+      if (!fn) return false;
       if (slotId === 'claim_form') return fn.includes('claim') || fn.includes('form');
       if (slotId === 'rc_book') return fn.includes('rc') || fn.includes('registration');
       if (slotId === 'dl') return fn.includes('dl') || fn.includes('licence') || fn.includes('license');
@@ -270,7 +342,7 @@ function DocumentVerificationContent() {
         </div>
       </div>
 
-      {loading ? (
+      {loading && claims.length === 0 ? (
         <div className="flex items-center justify-center min-h-[300px] text-slate-500 text-xs font-semibold">
           <RefreshCw className="w-4 h-4 animate-spin mr-2 text-indigo-600" />
           <span>Loading Claims Records from Database...</span>
@@ -287,11 +359,11 @@ function DocumentVerificationContent() {
                 </div>
               ) : (
                 claims.map((c) => {
-                  const isSelected = c.id === selectedClaimId;
+                  const isSelected = c.id === selectedClaimId || c.claim_number === selectedClaimId;
                   return (
                     <button
                       key={c.id}
-                      onClick={() => handleSelectClaim(c.id)}
+                      onClick={() => handleSelectClaim(c.claim_number || c.id)}
                       className={'flex flex-col gap-1 p-3 rounded-xl border text-left min-w-[210px] max-w-[240px] shrink-0 transition-all cursor-pointer shadow-2xs ' + (
                         isSelected
                           ? 'bg-white border-indigo-600 ring-2 ring-indigo-500/20'
@@ -302,7 +374,7 @@ function DocumentVerificationContent() {
                         <div className="flex items-center gap-1.5 truncate">
                           <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                           <span className="text-xs font-bold text-slate-900 truncate">
-                            {c.claim_number}
+                            {c.claim_number ? c.claim_number.split('#DOC#')[0] : ''}
                           </span>
                         </div>
                         {isSelected && (
@@ -325,7 +397,7 @@ function DocumentVerificationContent() {
             {/* Counter Badge */}
             {claims.length > 0 && (
               <div className="shrink-0 px-3 py-1 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 font-mono self-end sm:self-auto shadow-2xs">
-                Claim {claims.findIndex(c => c.id === selectedClaimId) + 1} of {claims.length}
+                Claim {claims.findIndex(c => c.id === selectedClaimId || c.claim_number === selectedClaimId) + 1} of {claims.length}
               </div>
             )}
           </div>
@@ -344,7 +416,7 @@ function DocumentVerificationContent() {
               {/* Selected Claim Banner */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">{selectedClaim.claim_number}</h2>
+                  <h2 className="text-sm font-bold text-slate-900">{selectedClaim.claim_number ? selectedClaim.claim_number.split('#DOC#')[0] : ''}</h2>
                   <p className="text-xs text-slate-500 font-medium mt-1">
                     Policyholder: <strong>{selectedClaim.claimant_name}</strong> • Reg No: <strong>{selectedClaim.vehicle_no}</strong> • Policy No: <strong>{selectedClaim.policy_no}</strong>
                   </p>
@@ -411,7 +483,8 @@ function DocumentVerificationContent() {
                   {/* Clean Single Grid of Unique Uploaded Document Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {uniqueUploadedDocs.map((doc, idx) => {
-                      const isSelectedDoc = selectedDocFilename === doc.filename;
+                      const docFn = doc.filename || (doc as any).file_name || 'document.jpg';
+                      const isSelectedDoc = selectedDocFilename === docFn;
                       return (
                         <div
                           key={doc.id || idx}
@@ -424,7 +497,7 @@ function DocumentVerificationContent() {
                         >
                           <div className="flex items-center gap-2 truncate">
                             <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
-                            <span className="text-xs font-bold text-slate-900 truncate">{doc.filename}</span>
+                            <span className="text-xs font-bold text-slate-900 truncate">{docFn}</span>
                           </div>
                           <span className="text-[11px] text-slate-500 font-mono block truncate">
                             {doc.uploaded_at || 'Stored in Supabase Cloud DB'}

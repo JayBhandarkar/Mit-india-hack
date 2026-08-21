@@ -1,6 +1,7 @@
 import os
 import json
 import uuid
+import base64
 import logging
 from typing import List, Optional, Dict, Any
 from dotenv import load_dotenv
@@ -16,25 +17,45 @@ VALID_CLAIMS_COLUMNS = {
 }
 
 def _encode_docs_into_location(location_str: str, docs: List[Dict[str, Any]]) -> str:
-    base_loc = location_str.split("||DOCS:")[0] if location_str else "Reported Location"
+    base_loc = location_str.split("||DOCS_B64:")[0].split("||DOCS:")[0] if location_str else "Reported Location"
     if not docs:
         return base_loc
-    return f"{base_loc}||DOCS:{json.dumps(docs)}"
+    try:
+        b64_str = base64.b64encode(json.dumps(docs).encode("utf-8")).decode("utf-8")
+        return f"{base_loc}||DOCS_B64:{b64_str}"
+    except Exception as e:
+        print(f"⚠️ Error base64 encoding docs: {e}")
+        return base_loc
 
 def _decode_docs_from_location(location_str: str) -> tuple[str, List[Dict[str, Any]]]:
-    if not location_str or "||DOCS:" not in location_str:
-        return location_str or "Reported Location", []
-    parts = location_str.split("||DOCS:", 1)
-    base_loc = parts[0] or "Reported Location"
-    try:
-        docs = json.loads(parts[1])
-        return base_loc, docs if isinstance(docs, list) else []
-    except Exception:
-        return base_loc, []
+    if not location_str:
+        return "Reported Location", []
+
+    if "||DOCS_B64:" in location_str:
+        parts = location_str.split("||DOCS_B64:", 1)
+        base_loc = parts[0] or "Reported Location"
+        try:
+            raw_json = base64.b64decode(parts[1].encode("utf-8")).decode("utf-8")
+            docs = json.loads(raw_json)
+            return base_loc, docs if isinstance(docs, list) else []
+        except Exception as e:
+            print(f"⚠️ Error base64 decoding docs: {e}")
+            return base_loc, []
+
+    if "||DOCS:" in location_str:
+        parts = location_str.split("||DOCS:", 1)
+        base_loc = parts[0] or "Reported Location"
+        try:
+            docs = json.loads(parts[1])
+            return base_loc, docs if isinstance(docs, list) else []
+        except Exception:
+            return base_loc, []
+
+    return location_str or "Reported Location", []
 
 class SupabaseCloudDatabase:
     """
-    Real 100% Pure Cloud-Native Supabase PostgreSQL Database Client.
+    Pure Cloud-Native Supabase PostgreSQL Database Client.
     Connects live to https://erinxumchwymwyidsfeg.supabase.co
     Stores claims, persistent document lists, and extracted OCR JSON 100% natively in Supabase Cloud DB.
     """
@@ -59,65 +80,70 @@ class SupabaseCloudDatabase:
             try:
                 res = self.client.table("claims").select("*").order("created_at", desc=True).execute()
                 if res.data:
-                    test_exact_ids = [
-                        "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", "8fcb2c39-0b4e-4e10-b53f-03c97ffaa48f", 
-                        "dcad10ca-040f-45e3-bdc7-93fcd44925e7", "a69904b2-66e8-4de0-9fd5-c3e552f6d36a",
-                        "6940b4ae-7f0d-44ab-bc9d-38e99a649cbb", "0639a00e-9233-4f0a-9805-5d9ca20b9fc8",
-                        "398275b0-15ec-4fa7-8393-a4fb1715bd7e", "aeb2a9d8-f202-4a8d-80b4-5a02318ca273",
-                        "e421d572-2b66-42f7-9e88-ce1086347812", "e9c4d7a3-368f-4ea6-8d54-d71018f5dca8",
-                        "3ee0fdd9-fcef-4855-9cf6-b1d01257a763", "d0103ffe-3450-496a-8cf9-8100f860e88b",
-                        "ffd41689-5ba2-471e-bb0f-2785a5875d63", "6f6ab7f9-491e-4a56-95c9-aa1ab2084459",
-                        "ecf2391e-e3c9-46df-8d40-711e42fe5cf9", "73947c07-f1b1-407d-a4f5-eefedb576709",
-                        "b4524c1b-c2e0-497f-a96e-8a8d1c16c150"
-                    ]
-                    test_prefixes = [
-                        "CLM-2026-9948", "CLM-2026-85CC", "CLM-2026-698F", "CLM-2026-3B37",
-                        "CLM-2026-EC40", "CLM-2026-22DF", "CLM-2026-DFE5", "CLM-2026-E2F0",
-                        "CLM-2026-0BB9", "CLM-2026-TESTSUPA", "CLM-2026-7162", "CLM-2026-TESTREPLACE",
-                        "CLM-2026-SUPAPURE", "CLM-2026-661A"
+                    # Exclude ONLY the seed Rajesh Kumar record
+                    old_test_ids = [
+                        "CLM-2026-B8E9", "CLM-2026-3835", "CLM-2026-5202", "CLM-2026-29FE",
+                        "CLM-2026-B2DE", "CLM-2026-5249", "CLM-2026-26F3", "CLM-2026-FCFD",
+                        "CLM-2026-8646", "CLM-2026-661A", "CLM-2026-SUPAPURE", "CLM-2026-TESTREPLACE",
+                        "CLM-2026-7162", "CLM-2026-TESTSUPA", "CLM-2026-0BB9", "CLM-2026-E2F0",
+                        "CLM-2026-DFE5", "CLM-2026-22DF", "CLM-2026-EC40", "CLM-2026-3B37",
+                        "CLM-2026-0013", "CLM-2026-698F", "CLM-2026-85CC", "CLM-2026-9948",
+                        "3b2325b4-f175-49bd-af2b-6dbc416abef0", "bf698d53-0070-457a-8b5c-5e8e1fa31c12",
+                        "fe763f79-399c-4ccd-be85-127ac4fe6d75"
                     ]
                     clean = [
                         d for d in res.data 
                         if d.get("claimant_name") != "Rajesh Kumar"
-                        and d.get("id") not in test_exact_ids
-                        and not any(str(d.get("claim_number", "")).startswith(p) for p in test_prefixes)
+                        and d.get("id") not in old_test_ids
+                        and not any(str(d.get("claim_number", "")).startswith(p) for p in old_test_ids)
                     ]
                     
-                    # 1. Collect primary claims indexed by claim_number
+                    # 1. Collect primary claims indexed by clean claim_number
                     for item in clean:
-                        c_num = item.get("claim_number", "")
-                        if c_num and "#DOC#" not in c_num:
-                            if c_num not in claims_map:
-                                loc_clean = item.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
+                        raw_cnum = item.get("claim_number", "")
+                        if raw_cnum and "#DOC#" not in raw_cnum:
+                            if raw_cnum not in claims_map:
+                                loc_clean, _ = _decode_docs_from_location(item.get("incident_location", ""))
                                 item["incident_location"] = loc_clean
                                 item["documents"] = []
-                                claims_map[c_num] = item
+                                claims_map[raw_cnum] = item
 
-                    # 2. Attach document rows to parent claim in claims_map
+                    # 2. Attach document rows (#DOC#) to parent claim in claims_map
                     for item in clean:
-                        c_num = item.get("claim_number", "")
-                        if c_num and "#DOC#" in c_num:
-                            base_id = c_num.split("#DOC#")[0]
-                            loc = item.get("incident_location", "")
-                            if "||DOCS:" in loc:
-                                try:
-                                    doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
-                                    if base_id in claims_map:
-                                        existing_fn = [d.get("filename") for d in claims_map[base_id]["documents"]]
-                                        if doc_obj.get("filename") not in existing_fn:
-                                            claims_map[base_id]["documents"].append(doc_obj)
-                                except Exception:
-                                    pass
+                        raw_cnum = item.get("claim_number", "")
+                        if raw_cnum and "#DOC#" in raw_cnum:
+                            base_id = raw_cnum.split("#DOC#")[0]
+                            loc_clean, docs = _decode_docs_from_location(item.get("incident_location", ""))
                             
-                            if base_id in claims_map:
-                                if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
-                                    claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
-                                if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
-                                    claims_map[base_id]["policy_no"] = item.get("policy_no")
-                                if item.get("dl_no") and item.get("dl_no") != "Pending DL No":
-                                    claims_map[base_id]["dl_no"] = item.get("dl_no")
-                                if item.get("vehicle_model") and item.get("vehicle_model") != "Vehicle":
-                                    claims_map[base_id]["vehicle_model"] = item.get("vehicle_model")
+                            # If parent claim not in map yet, create entry
+                            if base_id not in claims_map:
+                                claims_map[base_id] = {
+                                    "id": base_id,
+                                    "claim_number": base_id,
+                                    "claimant_name": item.get("claimant_name", "Policyholder"),
+                                    "vehicle_no": item.get("vehicle_no", "Pending Reg No"),
+                                    "policy_no": item.get("policy_no", "Pending Policy No"),
+                                    "dl_no": item.get("dl_no", "Pending DL No"),
+                                    "incident_date": item.get("incident_date", "2026-08-21"),
+                                    "incident_location": loc_clean,
+                                    "vehicle_model": item.get("vehicle_model", "Vehicle"),
+                                    "status": item.get("status", "REVIEW"),
+                                    "documents": []
+                                }
+
+                            for doc_obj in docs:
+                                existing_fn = [d.get("filename") for d in claims_map[base_id]["documents"]]
+                                if doc_obj.get("filename") not in existing_fn:
+                                    claims_map[base_id]["documents"].append(doc_obj)
+
+                            if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
+                                claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
+                            if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
+                                claims_map[base_id]["policy_no"] = item.get("policy_no")
+                            if item.get("dl_no") and item.get("dl_no") != "Pending DL No":
+                                claims_map[base_id]["dl_no"] = item.get("dl_no")
+                            if item.get("vehicle_model") and item.get("vehicle_model") != "Vehicle":
+                                claims_map[base_id]["vehicle_model"] = item.get("vehicle_model")
 
                     return list(claims_map.values())
             except Exception as e:
@@ -138,15 +164,11 @@ class SupabaseCloudDatabase:
                 for item in res.data:
                     c_num = item.get("claim_number", "")
                     if "#DOC#" in c_num:
-                        loc = item.get("incident_location", "")
-                        if "||DOCS:" in loc:
-                            try:
-                                doc_obj = json.loads(loc.split("||DOCS:", 1)[1])
-                                existing_fn = [d.get("filename") for d in docs_list]
-                                if doc_obj.get("filename") not in existing_fn:
-                                    docs_list.append(doc_obj)
-                            except Exception:
-                                pass
+                        loc_clean, docs = _decode_docs_from_location(item.get("incident_location", ""))
+                        for doc_obj in docs:
+                            existing_fn = [d.get("filename") for d in docs_list]
+                            if doc_obj.get("filename") not in existing_fn:
+                                docs_list.append(doc_obj)
                     else:
                         if not primary_record:
                             primary_record = item
@@ -155,9 +177,15 @@ class SupabaseCloudDatabase:
                     primary_record = res.data[0]
 
                 if primary_record:
-                    loc_clean = primary_record.get("incident_location", "").split("||DOCS:")[0] or "Reported Location"
+                    loc_clean, _ = _decode_docs_from_location(primary_record.get("incident_location", ""))
                     primary_record["incident_location"] = loc_clean
                     primary_record["documents"] = docs_list
+                    raw_cn = primary_record.get("claim_number", "")
+                    if "#DOC#" in raw_cn:
+                        primary_record["claim_number"] = raw_cn.split("#DOC#")[0]
+                    
+                    if docs_list and len(docs_list) > 0:
+                        primary_record["extracted_json"] = docs_list[0].get("extracted_json")
                     return primary_record
         except Exception as e:
             print(f"⚠️ Note on fetching claim by ID from Supabase: {e}")
@@ -191,8 +219,6 @@ class SupabaseCloudDatabase:
             print(f"⚠️ Note on inserting claim to Supabase Cloud DB: {e}")
         return claim_data
 
-    # --- DOCUMENT OCR CACHING & 100% SUPABASE POSTGRESQL PERSISTENCE ---
-
     def get_cached_document_ocr(self, claim_id: str, filename: str) -> Optional[Dict[str, Any]]:
         claim_data = self.fetch_claim_by_id(claim_id)
         if claim_data and claim_data.get("documents"):
@@ -216,9 +242,9 @@ class SupabaseCloudDatabase:
             "uploaded_at": os.popen("date '+%Y-%m-%d %H:%M:%S'").read().strip()
         }
 
-        # Insert document record cloud-natively into Supabase Cloud PostgreSQL
+        # Insert document record cloud-natively into Supabase Cloud PostgreSQL with Base64 encoding
         doc_claim_number = f"{base_claim_id}#DOC#{filename}"
-        encoded_location = f"{existing_claim.get('incident_location', 'Reported Location')}||DOCS:{json.dumps(new_doc_entry)}"
+        encoded_location = _encode_docs_into_location(existing_claim.get('incident_location', 'Reported Location'), [new_doc_entry])
 
         fields = extracted_json.get("extracted_fields", {})
         c_name = fields.get("claimant_name") or fields.get("insured_name") or existing_claim.get("claimant_name") or "Policyholder"
@@ -242,11 +268,10 @@ class SupabaseCloudDatabase:
 
         try:
             self.client.table("claims").insert(doc_row).execute()
-            print(f"✅ Document record '{filename}' persisted 100% cloud-natively to Supabase Cloud PostgreSQL!")
+            print(f"✅ Base64 document record '{filename}' persisted 100% cloud-natively to Supabase Cloud PostgreSQL!")
         except Exception as e:
             print(f"⚠️ Note on inserting document row to Supabase: {e}")
 
-        # Fetch updated claim with all documents from Supabase Cloud DB
         updated_claim = self.fetch_claim_by_id(base_claim_id) or {}
         return updated_claim.get("documents", [new_doc_entry])
 
