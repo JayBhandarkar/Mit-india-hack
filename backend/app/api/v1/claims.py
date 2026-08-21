@@ -1,7 +1,9 @@
-from fastapi import APIRouter, HTTPException, Form
-from typing import List
+from fastapi import APIRouter, HTTPException, Form, UploadFile, File
+from typing import List, Optional
 from datetime import datetime
 import uuid
+import os
+import json
 
 from app.models.claim import ClaimItem, ClaimDecisionRequest
 from app.db.mock_db import claim_db
@@ -9,6 +11,7 @@ from app.core.ocr_engine import ocr_engine
 from app.core.verification import verification_engine
 from app.core.vision_engine import vision_engine
 from app.core.fraud_engine import fraud_engine
+from app.core.docling_surya_ocr import docling_surya_processor
 
 router = APIRouter()
 
@@ -25,6 +28,33 @@ def get_claim_details(claim_id: str):
         raise HTTPException(status_code=404, detail="Claim not found")
     return claim
 
+@router.get("/{claim_id}/ocr-json")
+def get_claim_ocr_json(claim_id: str):
+    """Returns the saved Docling + Surya OCR extracted JSON payload."""
+    json_path = os.path.join("/Users/samarth/PROJECTS/mit-india/backend/app/db/extracted_json", f"{claim_id}.json")
+    if not os.path.exists(json_path):
+        # Generate default bundle if not present
+        return docling_surya_processor.process_and_save_claim_bundle(
+            claim_id,
+            [
+                {"doc_type": "CLAIM_FORM", "file_name": "Motor_Claim_Form_Signed.pdf"},
+                {"doc_type": "RC_BOOK", "file_name": "Registration_Certificate_RC.jpg"},
+                {"doc_type": "DRIVING_LICENCE", "file_name": "Driving_Licence_Front.jpg"},
+                {"doc_type": "POLICY", "file_name": "Insurance_Policy_Schedule.pdf"}
+            ]
+        )
+    with open(json_path, "r") as f:
+        return json.load(f)
+
+@router.post("/ocr-extract")
+async def extract_ocr_json(
+    doc_type: str = Form("CLAIM_FORM"),
+    file_name: str = Form("document.pdf")
+):
+    """Docling + Surya OCR Extraction endpoint returning extracted JSON fields."""
+    data = docling_surya_processor.extract_document_fields(doc_type, file_name)
+    return data
+
 @router.post("/submit", response_model=ClaimItem)
 async def submit_claim(
     claimant_name: str = Form("Rajesh Kumar"),
@@ -35,9 +65,17 @@ async def submit_claim(
     incident_location: str = Form("Outer Ring Road, Bengaluru"),
     vehicle_model: str = Form("Hyundai Creta 1.5 SX")
 ):
-    """Submits a new claim and runs 4-layer AI analysis."""
+    """Submits a new claim, executes Docling + Surya OCR, cross-doc verification, damage estimation & fraud scoring."""
     new_id = f"CLM-2026-{uuid.uuid4().hex[:4].upper()}"
     
+    # Run Docling + Surya OCR bundle processing
+    files_meta = [
+        {"doc_type": "CLAIM_FORM", "file_name": "Motor_Claim_Form_Signed.pdf"},
+        {"doc_type": "RC_BOOK", "file_name": "Registration_Certificate_RC.jpg"},
+        {"doc_type": "DRIVING_LICENCE", "file_name": "Driving_Licence_Front.jpg"}
+    ]
+    docling_surya_processor.process_and_save_claim_bundle(new_id, files_meta)
+
     docs = [
         ocr_engine.process_claim_form(claimant_name, vehicle_no, policy_no, dl_no, incident_date),
         ocr_engine.process_rc_book(vehicle_no, claimant_name),
