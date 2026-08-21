@@ -188,6 +188,7 @@ class SupabaseCloudDatabase:
 
                     all_claims = list(claims_map.values())
                     
+                    # If user_email is provided, filter specifically for this logged-in user
                     if user_email:
                         target = user_email.strip().lower()
                         target_prefix = target.split("@")[0]
@@ -383,3 +384,5 @@ class SupabaseCloudDatabase:
 
 supabase_cloud_db = SupabaseCloudDatabase()
 supabase_service = supabase_cloud_db
+
+
