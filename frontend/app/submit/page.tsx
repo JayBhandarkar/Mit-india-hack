@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FilePlus, Upload, Camera, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
+import { FilePlus, Upload, Camera, CheckCircle2, Loader2, ArrowRight, FileText, X, AlertCircle } from 'lucide-react';
 import { UI_TEXT } from '@/lib/constants/claims';
 import { submitClaim } from '@/lib/api';
 
@@ -13,6 +13,13 @@ const processingSteps = [
   'Checking claim patterns...',
   'Preparing claim assessment...',
   'ANALYSIS COMPLETE'
+];
+
+const REQUIRED_DOCUMENTS = [
+  { name: 'Motor Claim Form', desc: 'Signed claim document (PDF / JPG)' },
+  { name: 'Registration Certificate (RC)', desc: 'Vehicle RC Book scan' },
+  { name: 'Driving Licence (DL)', desc: 'Driver licence front & back' },
+  { name: 'Insurance Policy Schedule', desc: 'Active motor insurance policy' },
 ];
 
 export default function SubmitClaimPage() {
@@ -31,24 +38,29 @@ export default function SubmitClaimPage() {
     claim_description: ''
   });
 
-  const [files, setFiles] = useState<{
-    claimForm: File | null;
-    rcBook: File | null;
-    drivingLicence: File | null;
-    policySchedule: File | null;
-    damagePhoto: File | null;
-  }>({
-    claimForm: null,
-    rcBook: null,
-    drivingLicence: null,
-    policySchedule: null,
-    damagePhoto: null
-  });
+  const [uploadedDocuments, setUploadedDocuments] = useState<File[]>([]);
+  const [accidentPhotos, setAccidentPhotos] = useState<File[]>([]);
 
-  const handleFileChange = (key: keyof typeof files, e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFiles(prev => ({ ...prev, [key]: e.target.files![0] }));
+  const handleDocumentFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      setUploadedDocuments(prev => [...prev, ...newFiles]);
     }
+  };
+
+  const handlePhotoFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      setAccidentPhotos(prev => [...prev, ...newFiles]);
+    }
+  };
+
+  const removeDocument = (index: number) => {
+    setUploadedDocuments(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const removePhoto = (index: number) => {
+    setAccidentPhotos(prev => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -67,7 +79,15 @@ export default function SubmitClaimPage() {
       data.append('incident_location', formData.incident_location);
       data.append('claim_description', formData.claim_description);
 
-      // Start sequential progression for UX feedback
+      // Append all uploaded documents and photos
+      uploadedDocuments.forEach(file => {
+        data.append('documents', file);
+      });
+      accidentPhotos.forEach(file => {
+        data.append('damage_photos', file);
+      });
+
+      // Sequential UX progress feedback
       const stepInterval = setInterval(() => {
         setCurrentStepIndex(prev => {
           if (prev < processingSteps.length - 2) {
@@ -86,7 +106,7 @@ export default function SubmitClaimPage() {
       }, 700);
     } catch (err: any) {
       setSubmitting(false);
-      setErrorMsg(err?.message || 'Failed to submit claim. Please ensure backend is running.');
+      setErrorMsg(err?.message || 'Failed to submit claim. Please check your backend connection.');
     }
   };
 
@@ -103,8 +123,9 @@ export default function SubmitClaimPage() {
       </div>
 
       {errorMsg && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs font-semibold">
-          {errorMsg}
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 
@@ -140,7 +161,7 @@ export default function SubmitClaimPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Claim & Vehicle Information */}
+          {/* 1. Claim & Vehicle Information */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               1. Claim & Vehicle Information
@@ -222,7 +243,7 @@ export default function SubmitClaimPage() {
                 <label className="block text-slate-700 font-semibold mb-1">Claim Description</label>
                 <textarea
                   rows={2}
-                  placeholder="Describe the accident incident and damage sustained..."
+                  placeholder="Describe the incident details and vehicle damage..."
                   value={formData.claim_description}
                   onChange={e => setFormData({ ...formData, claim_description: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 font-medium text-xs resize-none"
@@ -231,113 +252,144 @@ export default function SubmitClaimPage() {
             </div>
           </div>
 
-          {/* Document Uploads */}
+          {/* 2. Unified Multi-Document Upload Section */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              2. Document Uploads
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <label className="border border-slate-200 hover:border-indigo-400 bg-slate-50/50 rounded-lg p-3 text-center cursor-pointer block transition-colors">
-                <Upload className="w-5 h-5 mx-auto text-slate-500 mb-1.5" />
-                <span className="text-xs font-bold text-slate-800 block">Claim Form</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Signed PDF / Image</span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={e => handleFileChange('claimForm', e)}
-                />
-                {files.claimForm ? (
-                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 mt-2 inline-block truncate max-w-full">
-                    ✓ {files.claimForm.name}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400 mt-2 block font-medium">Click to select file</span>
-                )}
-              </label>
-
-              <label className="border border-slate-200 hover:border-indigo-400 bg-slate-50/50 rounded-lg p-3 text-center cursor-pointer block transition-colors">
-                <Upload className="w-5 h-5 mx-auto text-slate-500 mb-1.5" />
-                <span className="text-xs font-bold text-slate-800 block">RC Book</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Registration Certificate</span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={e => handleFileChange('rcBook', e)}
-                />
-                {files.rcBook ? (
-                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 mt-2 inline-block truncate max-w-full">
-                    ✓ {files.rcBook.name}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400 mt-2 block font-medium">Click to select file</span>
-                )}
-              </label>
-
-              <label className="border border-slate-200 hover:border-indigo-400 bg-slate-50/50 rounded-lg p-3 text-center cursor-pointer block transition-colors">
-                <Upload className="w-5 h-5 mx-auto text-slate-500 mb-1.5" />
-                <span className="text-xs font-bold text-slate-800 block">Driving Licence</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">DL Front & Back</span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={e => handleFileChange('drivingLicence', e)}
-                />
-                {files.drivingLicence ? (
-                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 mt-2 inline-block truncate max-w-full">
-                    ✓ {files.drivingLicence.name}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400 mt-2 block font-medium">Click to select file</span>
-                )}
-              </label>
-
-              <label className="border border-slate-200 hover:border-indigo-400 bg-slate-50/50 rounded-lg p-3 text-center cursor-pointer block transition-colors">
-                <Upload className="w-5 h-5 mx-auto text-slate-500 mb-1.5" />
-                <span className="text-xs font-bold text-slate-800 block">Insurance Policy</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Active Policy Schedule</span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={e => handleFileChange('policySchedule', e)}
-                />
-                {files.policySchedule ? (
-                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 mt-2 inline-block truncate max-w-full">
-                    ✓ {files.policySchedule.name}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400 mt-2 block font-medium">Click to select file</span>
-                )}
-              </label>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  2. Upload Claim Documents
+                </h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Select and upload all required policy & identification documents at once
+                </p>
+              </div>
+              <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border self-start sm:self-auto ${
+                uploadedDocuments.length > 0
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  : 'bg-slate-100 text-slate-500 border-slate-200'
+              }`}>
+                {uploadedDocuments.length} Document{uploadedDocuments.length === 1 ? '' : 's'} Selected
+              </span>
             </div>
-          </div>
 
-          {/* Accident Image Upload */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              3. Accident Evidence Photos
-            </h2>
+            {/* Checklist of Required Documents */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Required Documents Checklist:
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 font-medium">
+                {REQUIRED_DOCUMENTS.map((reqDoc, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="text-indigo-600 font-bold">•</span>
+                    <div>
+                      <strong className="text-slate-900 font-bold">{reqDoc.name}:</strong>{' '}
+                      <span className="text-slate-500 text-[11px]">{reqDoc.desc}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-            <label className="border border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/40 rounded-lg p-5 text-center block cursor-pointer transition-colors">
-              <Camera className="w-6 h-6 mx-auto text-slate-400 mb-1.5" />
-              <span className="text-xs font-bold text-slate-800 block">Upload Vehicle Damage Photo</span>
-              <span className="text-[10px] text-slate-400 block mt-0.5">Click to choose image for AI damage detection</span>
+            {/* Multi-file Upload Box */}
+            <label className="border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/10 rounded-xl p-6 text-center block cursor-pointer transition-all">
+              <Upload className="w-7 h-7 mx-auto text-indigo-600 mb-2" />
+              <span className="text-xs font-bold text-slate-800 block">
+                Click to Select Multiple Documents
+              </span>
+              <span className="text-[11px] text-slate-500 block mt-0.5">
+                Support for PDF, JPG, PNG • Select multiple files simultaneously
+              </span>
               <input
                 type="file"
+                multiple
+                accept=".pdf,image/*"
+                className="hidden"
+                onChange={handleDocumentFiles}
+              />
+            </label>
+
+            {/* Uploaded Documents Pill List */}
+            {uploadedDocuments.length > 0 && (
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Attached Documents ({uploadedDocuments.length})
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {uploadedDocuments.map((doc, idx) => (
+                    <div
+                      key={idx}
+                      className="inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-800 text-xs px-3 py-1.5 rounded-lg shadow-2xs"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span className="font-semibold truncate max-w-[180px]">{doc.name}</span>
+                      <span className="text-[10px] text-slate-400">({(doc.size / 1024).toFixed(0)} KB)</span>
+                      <button
+                        type="button"
+                        onClick={() => removeDocument(idx)}
+                        className="text-slate-400 hover:text-rose-600 ml-1 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Accident Evidence Photos */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  3. Accident Evidence Photos
+                </h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Upload vehicle collision and damage photos for automated AI vision inspection
+                </p>
+              </div>
+              <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                accidentPhotos.length > 0
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  : 'bg-slate-100 text-slate-500 border-slate-200'
+              }`}>
+                {accidentPhotos.length} Photo{accidentPhotos.length === 1 ? '' : 's'} Selected
+              </span>
+            </div>
+
+            <label className="border border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50/40 rounded-lg p-5 text-center block cursor-pointer transition-colors">
+              <Camera className="w-6 h-6 mx-auto text-slate-400 mb-1.5" />
+              <span className="text-xs font-bold text-slate-800 block">Upload Vehicle Damage Photos</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">Click to choose one or multiple accident images</span>
+              <input
+                type="file"
+                multiple
                 accept="image/*"
                 className="hidden"
-                onChange={e => handleFileChange('damagePhoto', e)}
+                onChange={handlePhotoFiles}
               />
-              {files.damagePhoto ? (
-                <div className="mt-2.5 flex items-center justify-center">
-                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200 inline-flex items-center gap-1">
-                    ✓ {files.damagePhoto.name}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-[10px] text-slate-400 mt-2 block font-medium">No photo selected</span>
-              )}
             </label>
+
+            {accidentPhotos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {accidentPhotos.map((photo, idx) => (
+                  <div
+                    key={idx}
+                    className="inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-800 text-xs px-3 py-1.5 rounded-lg shadow-2xs"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <span className="font-semibold truncate max-w-[180px]">{photo.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(idx)}
+                      className="text-slate-400 hover:text-rose-600 ml-1 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Submit Action */}
