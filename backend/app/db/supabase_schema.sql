@@ -88,6 +88,24 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- 7. INVESTIGATION OFFICERS & SURVEYORS TABLE (Supabase User Persistence)
+CREATE TABLE IF NOT EXISTS officers (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  badge_id VARCHAR(50) UNIQUE NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(50) DEFAULT 'INVESTIGATION_OFFICER' CHECK (role IN ('INVESTIGATION_OFFICER', 'FIELD_SURVEYOR', 'CLAIMS_ADJUDICATOR', 'ADMIN')),
+  department VARCHAR(255) NOT NULL,
+  jurisdiction VARCHAR(255) NOT NULL,
+  designation VARCHAR(255) NOT NULL,
+  avatar_url TEXT,
+  is_active BOOLEAN DEFAULT TRUE,
+  assigned_cases_count INT DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+
 -- =============================================================================
 -- SAMPLE SEED DATA INSERTION (CLM-2026-9948 Demo Claim)
 -- =============================================================================

@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ClaimItem } from '@/types/claim';
-import { CLAIM_STATUS_MAP, RISK_LEVEL_MAP } from '@/lib/constants/claims';
+import { CLAIM_STATUS_MAP } from '@/lib/constants/claims';
 import { ArrowRight, PlusCircle, Inbox } from 'lucide-react';
 
 interface ClaimsTableProps {
@@ -15,7 +15,7 @@ export default function ClaimsTable({ claims }: ClaimsTableProps) {
     <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
       <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Recent Claims ({claims.length})
+          Claims Queue ({claims.length})
         </h2>
         {claims.length > 0 && (
           <Link
@@ -34,9 +34,9 @@ export default function ClaimsTable({ claims }: ClaimsTableProps) {
             <Inbox className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">No Claims in Registry</h3>
+            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">No Claims in Queue</h3>
             <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Submit your first motor insurance claim to trigger automated 4-layer AI triage, OCR verification, and risk analysis.
+              Submit a motor insurance claim to process document cross-checks and records.
             </p>
           </div>
           <Link
@@ -57,7 +57,6 @@ export default function ClaimsTable({ claims }: ClaimsTableProps) {
                 <th className="px-5 py-2.5">Vehicle</th>
                 <th className="px-5 py-2.5">Date</th>
                 <th className="px-5 py-2.5">Status</th>
-                <th className="px-5 py-2.5">Risk</th>
                 <th className="px-5 py-2.5 text-right">Action</th>
               </tr>
             </thead>
@@ -67,7 +66,6 @@ export default function ClaimsTable({ claims }: ClaimsTableProps) {
                   label: claim.status,
                   badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200'
                 };
-                const riskConfig = RISK_LEVEL_MAP[claim.fraud_risk?.risk_level] || RISK_LEVEL_MAP.LOW;
 
                 return (
                   <tr key={claim.id} className="hover:bg-slate-50/70 transition-colors">
@@ -81,12 +79,6 @@ export default function ClaimsTable({ claims }: ClaimsTableProps) {
                     <td className="px-5 py-3">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusConfig.badgeStyle}`}>
                         {statusConfig.label}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${riskConfig.badgeStyle}`}>
-                        <span>{riskConfig.dot}</span>
-                        <span>{riskConfig.label}</span>
                       </span>
                     </td>
                     <td className="px-5 py-3 text-right">

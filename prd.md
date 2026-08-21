@@ -10,42 +10,46 @@
 
 | Core Problem | Industry Impact | ClaimPilot AI Solution |
 | :--- | :--- | :--- |
-| **1. Manual Time Spent** | Claims officers spend 45+ mins per claim manually reading and cross-checking RC, DL, and Policy documents line-by-line. | **Automated OCR & Cross-Doc Verification:** Reduces verification time from 45 mins to **30 seconds**. |
-| **2. Fraud Cash Burn** | Insurers lose ₹10,000+ Cr ($1.2B+) annually in direct payouts to duplicate, altered, or fraudulent claims. | **0-100 Fraud Risk Scoring & Mismatch Engine:** Automatically flags duplicates, vehicle/DL mismatches, and anomalies *before* cash payout. |
-| **3. Indirect Cost of Fraud Processing** | Massive administrative overhead (LAE), surveyor dispatch fees, and legal/investigation costs managing suspicious claims. | **Explainable AI Evidence & Automated Prioritization:** Provides instant human-readable evidence trails, cutting investigation overhead by 80%. |
-| **4. Delays in Actual Claim Settlement** | 10–14 days settlement turnaround time (TAT) causes customer frustration and 35% customer churn for honest policyholders. | **30-Second Tri-Tier Decision Engine:** Fast-tracks 70% of low-risk claims for instant approval, getting vehicles repaired in hours. |
+| **1. Manual Time Spent** | Claims officers spend 45+ mins per claim manually reading and cross-checking RC, DL, and Policy documents line-by-line. | **Automated OCR & Cross-Doc Verification (`/verification`):** Reduces verification time from 45 mins to **30 seconds**. |
+| **2. Fraud Cash Burn** | Insurers lose ₹10,000+ Cr ($1.2B+) annually in direct payouts to duplicate, altered, or fraudulent claims. | **0-100 Fraud Risk Scoring & Mismatch Engine:** Automatically flags duplicates, vehicle/DL mismatches, and anomalies *before* payout directly inside the claim decision view (`/claims/[id]`). |
+| **3. Indirect Cost of Fraud Processing** | Massive administrative overhead (LAE), surveyor dispatch fees, and legal/investigation costs managing suspicious claims. | **Explainable AI Evidence & Conversational Agent:** Provides instant human-readable evidence trails and interactive chat in `/claims/[id]`, cutting investigation overhead by 80%. |
+| **4. Delays in Actual Claim Settlement** | 10–14 days settlement turnaround time (TAT) causes customer frustration and 35% customer churn for honest policyholders. | **30-Second Tri-Tier Decision Engine:** Fast-tracks 70% of low-risk claims for instant approval via 4 actionable decision buttons (`Approve`, `Request Info`, `Review`, `Reject`). |
 
 ---
 
-## 🏗️ 2. 4-Layer Architecture Overview
+## 🏗️ 2. 4-Layer Architecture & Route Mapping
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 1. CLAIM SUBMISSION LAYER                                                              │
-│ Login / Register ➔ Create Claim ➔ Upload Docs (RC, DL, Claim Form) ➔ Upload Damage Photos │
+│ LAYER 1: CLAIM SUBMISSION & OFFICER AUTH                                              │
+│ Routes: /login, /register, /submit                                                    │
+│ Flow: Supabase Auth ➔ Create Claim ➔ Upload Docs (RC, DL, Claim Form) + Photos         │
 └──────────────────────────────────────────┬─────────────────────────────────────────────┘
                                            │
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 2. AI PROCESSING PIPELINE (5 STAGES)                                                  │
-│ A. Document Intelligence (OCR & Key Field Extraction)                                  │
-│ B. Document Verification (Cross-check RC, DL, Policy, Claim Form)                       │
-│ C. Damage Detection (Visual Part Detection & Severity Classification)                  │
-│ D. Cost Estimation (Parts Pricing Lookup & Range Calculation: e.g. ₹32,000 - ₹46,000)   │
-│ E. Fraud & Risk Analysis (Duplicate Check, Consistency Rules, 0-100 Risk Score)        │
+│ LAYER 2: AI PROCESSING PIPELINE                                                        │
+│ Routes: /verification (A/B), /estimation (C/D)                                         │
+│ A. Doc Intelligence (Docling + Surya OCR Key Field Extraction)                        │
+│ B. Document Verification (Cross-check RC, DL, Policy, Claim Form)                      │
+│ C. Damage Detection (Visual Part Detection & Severity Classification)                 │
+│ D. Cost Estimation (Parts Pricing Lookup & Range: e.g. ₹32,000 - ₹46,000)             │
+│ E. Fraud & Risk Analysis (Duplicate Check, Consistency Rules, 0-100 Risk Score)       │
 └──────────────────────────────────────────┬─────────────────────────────────────────────┘
                                            │
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 3. DECISION ENGINE LAYER                                                               │
-│ Aggregate Signals ➔ Determine Claim Risk ➔ Route to Low Risk / Medium Risk / High Risk │
+│ LAYER 3: DECISION ENGINE LAYER                                                         │
+│ Routes: / (Dashboard KPIs), /claims (Queue Table)                                      │
+│ Aggregate Signals ➔ Determine Claim Risk ➔ Route to Low Risk / Medium Risk / High Risk│
 └──────────────────────────────────────────┬─────────────────────────────────────────────┘
                                            │
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 4. REVIEW & OUTPUT LAYER (CLAIMS OFFICER DASHBOARD)                                    │
-│ Claim Dashboard ➔ AI Agent Assistant (Explains Risk) ➔ 4 Action Buttons ➔ PDF Report   │
-└──────────────────────────────────────────┬─────────────────────────────────────────────┘
+│ LAYER 4: REVIEW & OUTPUT LAYER (CLAIMS OFFICER CONSOLE)                                │
+│ Routes: /claims/[id]                                                                   │
+│ Claim Details ➔ Conversational AI Assistant ➔ 4 Actions ➔ IRDAI Decision Audit Stamp  │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -53,27 +57,16 @@
 ## 3. Tech Stack & Supabase Database Schema
 
 ### Tech Stack:
-- **Frontend:** Next.js / React / HTML5 + Tailwind CSS (Stitch Light Theme).
-- **Backend:** Express.js / Python FastAPI.
+- **Frontend:** Next.js 14 / React / Tailwind CSS (Stitch Light Theme).
+- **Backend:** Python FastAPI REST API.
 - **AI Models:** Gemini API (OCR, Fraud Rules, Vision Damage Detection, & Conversational AI Agent).
-- **Database & Storage:** Supabase (Cloud PostgreSQL + Supabase Storage).
+- **Database & Auth:** Supabase (Cloud PostgreSQL + Supabase Auth).
 
-### Supabase Table: `claims`
-- `id` (UUID / BigInt, PK)
-- `claim_number` (Text, Unique)
-- `claimant_name` (Text)
-- `vehicle_no` (Text)
-- `policy_no` (Text)
-- `dl_no` (Text)
-- `incident_date` (Date)
-- `extracted_doc_data` (JSONB)
-- `document_verification_status` (Text: 'PASSED' | 'MISMATCH')
-- `damage_parts` (JSONB - Array of damaged parts)
-- `estimated_cost_min` (Numeric)
-- `estimated_cost_max` (Numeric)
-- `fraud_score` (Integer, 0-100)
-- `risk_level` (Text: 'LOW' | 'MEDIUM' | 'HIGH')
-- `fraud_reasons` (JSONB - Array of explanations)
-- `status` (Text: 'SUBMITTED' | 'APPROVED' | 'MORE_INFO' | 'REVIEW' | 'REJECTED' | 'SETTLED')
-- `image_urls` (JSONB)
-- `created_at` (Timestamp)
+### Supabase Tables:
+- **`officers`**: `id`, `badge_id`, `name`, `email`, `password_hash`, `role`, `department`, `jurisdiction`, `designation`.
+- **`claims`**: `id`, `claim_number`, `claimant_name`, `vehicle_no`, `policy_no`, `dl_no`, `incident_date`, `extracted_doc_data`, `document_verification_status`, `damage_parts`, `estimated_cost_min`, `estimated_cost_max`, `fraud_score`, `risk_level`, `fraud_reasons`, `status`, `created_at`.
+- **`extracted_documents`**: Docling + Surya OCR Extracted JSON payloads.
+- **`discrepancies`**: Cross-document verification discrepancies.
+- **`repair_estimates`**: Damaged parts, severity, and repair cost ranges.
+- **`fraud_scores`**: Fraud indicators, risk scoring (0-100), and explanations.
+- **`ai_chat_messages`**: Chat history with the claim conversational AI assistant.

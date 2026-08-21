@@ -1,0 +1,26 @@
+{
+  "admin@claimpilot.com": {
+    "id": "usr_admin",
+    "name": "Claims Administrator",
+    "email": "admin@claimpilot.com",
+    "password_hash": "a109e36947ad56de1dca1cc49f0ef8ac9ad9a7b1aa0df41fb3c4cb73c1ff01ea",
+    "avatar_url": null,
+    "joined_at": "2026-01-01"
+  },
+  "samarth.jain@example.com": {
+    "id": "usr_1787335065",
+    "name": "Samarth Jain",
+    "email": "samarth.jain@example.com",
+    "password_hash": "a109e36947ad56de1dca1cc49f0ef8ac9ad9a7b1aa0df41fb3c4cb73c1ff01ea",
+    "avatar_url": null,
+    "joined_at": "2026-08-21"
+  },
+  "chinmay.ghag6909@gmail.com": {
+    "id": "usr_1787335347",
+    "name": "Chinmay Ghag",
+    "email": "chinmay.ghag6909@gmail.com",
+    "password_hash": "f475331adea53f96a4079c09467bc639a86ed3fd93b8850772785fa1b006162a",
+    "avatar_url": null,
+    "joined_at": "2026-08-21"
+  }
+}

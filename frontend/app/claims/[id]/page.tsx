@@ -7,10 +7,8 @@ import { ClaimItem } from '@/types/claim';
 import { fetchClaimById, fetchClaimOcrJson } from '@/lib/api';
 import CrossDocMatrix from '@/components/claims/CrossDocMatrix';
 import OcrJsonViewer from '@/components/claims/OcrJsonViewer';
-import VisionDamageCard from '@/components/claims/VisionDamageCard';
-import RiskGauge from '@/components/claims/RiskGauge';
 import ActionControls from '@/components/claims/ActionControls';
-import { RISK_LEVEL_MAP } from '@/lib/constants/claims';
+import { CLAIM_STATUS_MAP } from '@/lib/constants/claims';
 import { ArrowLeft, Download, RefreshCw, AlertCircle, PlusCircle } from 'lucide-react';
 
 export default function ClaimDetailPage() {
@@ -50,7 +48,7 @@ export default function ClaimDetailPage() {
     return (
       <div className="flex items-center justify-center min-h-[400px] text-slate-500 text-xs font-semibold">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-indigo-600" />
-        <span>Loading Claim Analysis...</span>
+        <span>Loading Claim Details...</span>
       </div>
     );
   }
@@ -69,10 +67,10 @@ export default function ClaimDetailPage() {
         </div>
         <div className="flex items-center justify-center gap-3 pt-2">
           <Link
-            href="/"
+            href="/claims"
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg transition-colors"
           >
-            Dashboard
+            Claims Queue
           </Link>
           <Link
             href="/submit"
@@ -86,24 +84,26 @@ export default function ClaimDetailPage() {
     );
   }
 
-  const riskConfig = RISK_LEVEL_MAP[claim.fraud_risk?.risk_level] || RISK_LEVEL_MAP.LOW;
+  const statusConfig = CLAIM_STATUS_MAP[claim.status] || {
+    label: claim.status,
+    badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200'
+  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-2 transition-colors">
+          <Link href="/claims" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-2 transition-colors">
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Dashboard</span>
+            <span>Back to Claims Queue</span>
           </Link>
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               CLAIM #{claim.claim_number}
             </h1>
-            <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-bold border ${riskConfig.badgeStyle}`}>
-              <span>{riskConfig.dot}</span>
-              <span>{riskConfig.label} RISK</span>
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusConfig.badgeStyle}`}>
+              {statusConfig.label}
             </span>
           </div>
         </div>
@@ -113,7 +113,7 @@ export default function ClaimDetailPage() {
             type="button"
             onClick={handleDownloadReport}
             disabled={downloading}
-            className="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-lg shadow-xs transition-colors"
+            className="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             {downloading ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-600" />
@@ -146,10 +146,10 @@ export default function ClaimDetailPage() {
         </div>
       </div>
 
-      {/* Docling + Surya OCR Extracted JSON Data */}
+      {/* OCR Extracted JSON Data */}
       {ocrBundle && <OcrJsonViewer ocrBundle={ocrBundle} />}
 
-      {/* 1. Document Verification */}
+      {/* Document Cross-Check & Verification Matrix */}
       <CrossDocMatrix
         documents={claim.documents || []}
         discrepancies={claim.discrepancies || []}
@@ -158,20 +158,7 @@ export default function ClaimDetailPage() {
         policyNo={claim.policy_no}
       />
 
-      {/* 2. Vehicle Damage Analysis & 3. Repair-Cost Estimation */}
-      {claim.repair_estimate && (
-        <VisionDamageCard
-          estimate={claim.repair_estimate}
-          vehicleModel={claim.vehicle_model}
-        />
-      )}
-
-      {/* 4. Claim Risk, Risk Reasons & 5. Final Recommendation */}
-      {claim.fraud_risk && (
-        <RiskGauge fraudRisk={claim.fraud_risk} />
-      )}
-
-      {/* 6. Officer Decision Actions */}
+      {/* Officer Decision Actions */}
       <ActionControls
         claimId={claim.id}
         currentStatus={claim.status}

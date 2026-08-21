@@ -1,6 +1,6 @@
 import React from 'react';
-import Navbar from '@/components/layout/Navbar';
-import Sidebar from '@/components/layout/Sidebar';
+import { AuthProvider } from '@/lib/context/AuthContext';
+import AppShell from '@/components/layout/AppShell';
 
 export const metadata = {
   title: 'ClaimPilot AI — Motor Insurance Claim Triage & Fraud Engine',
@@ -15,15 +15,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script src="https://cdn.tailwindcss.com"></script>
       </head>
       <body className="h-full font-sans text-slate-900 bg-[#F8FAFC] antialiased">
-        <div className="min-h-screen flex flex-col">
-          <Navbar />
-          <div className="flex-1 flex">
-            <Sidebar />
-            <main className="flex-1 p-6 overflow-y-auto max-w-7xl mx-auto w-full">
-              {children}
-            </main>
-          </div>
-        </div>
+        <AuthProvider>
+          <AppShell>{children}</AppShell>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { postClaimDecision } from '@/lib/api';
 import { CLAIM_STATUS_MAP, UI_TEXT } from '@/lib/constants/claims';
-import { CheckCircle2, HelpCircle, FileSearch, ShieldAlert, Loader2 } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Loader2 } from 'lucide-react';
 
 interface ActionControlsProps {
   claimId: string;
@@ -13,7 +13,6 @@ interface ActionControlsProps {
 
 export default function ActionControls({ claimId, currentStatus, onStatusUpdated }: ActionControlsProps) {
   const [loading, setLoading] = useState(false);
-  const [officerNote, setOfficerNote] = useState('');
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   const statusConfig = CLAIM_STATUS_MAP[currentStatus] || {
@@ -62,12 +61,12 @@ export default function ActionControls({ claimId, currentStatus, onStatusUpdated
       )}
 
       {/* Decision Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-bold">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-bold">
         <button
           type="button"
           onClick={() => handleAction('APPROVE', 'Proceed with Settlement')}
           disabled={loading}
-          className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
         >
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
           <span>Approve for Settlement</span>
@@ -75,19 +74,9 @@ export default function ActionControls({ claimId, currentStatus, onStatusUpdated
 
         <button
           type="button"
-          onClick={() => handleAction('REQUEST_INFO', 'Request Clarification / Documents')}
-          disabled={loading}
-          className="p-3 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <HelpCircle className="w-4 h-4 text-amber-600" />}
-          <span>Request More Info</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => handleAction('REVIEW', 'Assign for Manual Investigation')}
           disabled={loading}
-          className="p-3 rounded-lg border border-slate-200 bg-slate-900 hover:bg-slate-800 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          className="p-3 rounded-lg border border-slate-200 bg-slate-900 hover:bg-slate-800 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
         >
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldAlert className="w-4 h-4 text-white" />}
           <span>Assign for Investigation</span>
