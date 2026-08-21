@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 .env
 .env.local
+backend/app/uploads/
+backend_users.json
