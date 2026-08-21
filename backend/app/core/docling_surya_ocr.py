@@ -1,7 +1,7 @@
 import os
 import json
 import re
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 class DoclingSuryaOcrProcessor:
     """
@@ -10,8 +10,11 @@ class DoclingSuryaOcrProcessor:
     (RC Book, Driving Licence, Claim Form, Policy Schedule) and persists as structured JSON.
     """
 
-    def __init__(self, storage_dir: str = "/Users/samarth/PROJECTS/mit-india/backend/app/db/extracted_json"):
-        self.storage_dir = storage_dir
+    def __init__(self, storage_dir: Optional[str] = None):
+        if storage_dir is None:
+            self.storage_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "db", "extracted_json")
+        else:
+            self.storage_dir = storage_dir
         os.makedirs(self.storage_dir, exist_ok=True)
 
     def run_surya_ocr(self, file_path_or_bytes: Any) -> str:
