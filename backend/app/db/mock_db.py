@@ -1,3 +1,4 @@
+import time
 from typing import List, Optional, Dict, Any
 from app.models.claim import ClaimItem, DocumentExtraction, OcrField, RepairCostEstimate, DamagedPart, BoundingBox, FraudRiskScore
 from app.db.supabase_client import supabase_cloud_db
@@ -89,15 +90,35 @@ def _format_repair_estimate_for_pydantic(raw_est: Any) -> Optional[RepairCostEst
 
 class MockDatabase:
     """
-    Database Manager backed 100% by Supabase Cloud PostgreSQL Client.
+    High-Performance Database Manager backed 100% by Supabase Cloud PostgreSQL Client.
+    Features smart micro-caching (3s TTL) for instant millisecond responses.
     """
     def __init__(self):
-        self._claims_map = {}
+        self._claims_map: Dict[str, ClaimItem] = {}
+        self._cached_all: List[ClaimItem] = []
+        self._last_fetch_time: float = 0
+        self.CACHE_TTL = 3.0  # 3 seconds cache for sub-millisecond response times
+
+    def invalidate_cache(self):
+        self._last_fetch_time = 0
 
     def get_all(self, user_email: Optional[str] = None) -> List[ClaimItem]:
-        supa_data = supabase_cloud_db.fetch_all_claims(user_email=user_email)
+        now = time.time()
+        # Serve from fast memory cache if within TTL
+        if now - self._last_fetch_time < self.CACHE_TTL and self._cached_all:
+            if user_email:
+                target = user_email.strip().lower()
+                target_prefix = target.split("@")[0]
+                return [
+                    c for c in self._cached_all
+                    if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
+                ]
+            return self._cached_all
+
+        # Fetch fresh data from Supabase Cloud DB
+        supa_data = supabase_cloud_db.fetch_all_claims(user_email=None)
         if supa_data:
-            result = []
+            fresh_list = []
             for d in supa_data:
                 try:
                     canonical_id = d.get("claim_number") or d.get("id")
@@ -124,11 +145,22 @@ class MockDatabase:
                         ),
                         created_at=d.get("created_at", "2026-02-09")
                     )
-                    result.append(c)
+                    fresh_list.append(c)
                     self._claims_map[canonical_id] = c
                 except Exception:
                     pass
-            return result
+            self._cached_all = fresh_list
+            self._last_fetch_time = now
+
+            if user_email:
+                target = user_email.strip().lower()
+                target_prefix = target.split("@")[0]
+                return [
+                    c for c in self._cached_all
+                    if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
+                ]
+            return self._cached_all
+
         return list(self._claims_map.values())
 
     def get_by_id(self, claim_id: str) -> Optional[ClaimItem]:
@@ -171,7 +203,9 @@ class MockDatabase:
         return None
 
     def add_claim(self, claim: ClaimItem, user_email: Optional[str] = None) -> ClaimItem:
+        self.invalidate_cache()
         self._claims_map[claim.id] = claim
+        self._claims_map[claim.claim_number] = claim
         
         doc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.documents]
         disc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.discrepancies]
@@ -200,6 +234,7 @@ class MockDatabase:
         return claim
 
     def update_status(self, claim_id: str, new_status: str) -> Optional[ClaimItem]:
+        self.invalidate_cache()
         if claim_id in self._claims_map:
             self._claims_map[claim_id].status = new_status
             return self._claims_map[claim_id]
@@ -212,6 +247,7 @@ class MockDatabase:
 
     def update_repair_estimate(self, claim_id: str, repair_estimate: Dict[str, Any]) -> Optional[ClaimItem]:
         """Update repair estimate for a claim and persist 100% natively in Supabase"""
+        self.invalidate_cache()
         claim = self.get_by_id(claim_id)
         if claim:
             parsed_est = _format_repair_estimate_for_pydantic(repair_estimate)
