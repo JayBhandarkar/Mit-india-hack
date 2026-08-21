@@ -97,22 +97,24 @@ class MockDatabase:
         self._claims_map: Dict[str, ClaimItem] = {}
         self._cached_all: List[ClaimItem] = []
         self._last_fetch_time: float = 0
-        self.CACHE_TTL = 3.0  # 3 seconds cache for sub-millisecond response times
+        self.CACHE_TTL = 3.0
 
     def invalidate_cache(self):
         self._last_fetch_time = 0
+
+    def _matches_user(self, claim: ClaimItem, user_email: str) -> bool:
+        target = user_email.strip().lower()
+        target_prefix = target.split("@")[0]
+        c_owner = (claim.user_email or "").strip().lower()
+        c_name = (claim.claimant_name or "").strip().lower()
+        return c_owner == target or c_name == target or c_name == target_prefix
 
     def get_all(self, user_email: Optional[str] = None) -> List[ClaimItem]:
         now = time.time()
         # Serve from fast memory cache if within TTL
         if now - self._last_fetch_time < self.CACHE_TTL and self._cached_all:
             if user_email:
-                target = user_email.strip().lower()
-                target_prefix = target.split("@")[0]
-                return [
-                    c for c in self._cached_all
-                    if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
-                ]
+                return [c for c in self._cached_all if self._matches_user(c, user_email)]
             return self._cached_all
 
         # Fetch fresh data from Supabase Cloud DB
@@ -127,6 +129,7 @@ class MockDatabase:
                         id=canonical_id,
                         claim_number=canonical_id,
                         claimant_name=d.get("claimant_name", "Policyholder"),
+                        user_email=d.get("user_email") or "",
                         vehicle_no=d.get("vehicle_no", "Reg No"),
                         policy_no=d.get("policy_no", "Policy No"),
                         dl_no=d.get("dl_no", "DL No"),
@@ -147,18 +150,13 @@ class MockDatabase:
                     )
                     fresh_list.append(c)
                     self._claims_map[canonical_id] = c
-                except Exception:
-                    pass
+                except Exception as e:
+                    print("[NOTE] MockDB claim parse note:", e)
             self._cached_all = fresh_list
             self._last_fetch_time = now
 
             if user_email:
-                target = user_email.strip().lower()
-                target_prefix = target.split("@")[0]
-                return [
-                    c for c in self._cached_all
-                    if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
-                ]
+                return [c for c in self._cached_all if self._matches_user(c, user_email)]
             return self._cached_all
 
         return list(self._claims_map.values())
@@ -177,6 +175,7 @@ class MockDatabase:
                 id=canonical_id,
                 claim_number=canonical_id,
                 claimant_name=supa_rec.get("claimant_name", "Policyholder"),
+                user_email=supa_rec.get("user_email") or "",
                 vehicle_no=supa_rec.get("vehicle_no", "Reg No"),
                 policy_no=supa_rec.get("policy_no", "Policy No"),
                 dl_no=supa_rec.get("dl_no", "DL No"),
@@ -204,6 +203,8 @@ class MockDatabase:
 
     def add_claim(self, claim: ClaimItem, user_email: Optional[str] = None) -> ClaimItem:
         self.invalidate_cache()
+        owner = user_email or claim.user_email or ""
+        claim.user_email = owner
         self._claims_map[claim.id] = claim
         self._claims_map[claim.claim_number] = claim
         
@@ -215,7 +216,7 @@ class MockDatabase:
             "id": claim.id,
             "claim_number": claim.claim_number,
             "claimant_name": claim.claimant_name,
-            "user_email": user_email,
+            "user_email": owner,
             "vehicle_no": claim.vehicle_no,
             "policy_no": claim.policy_no,
             "dl_no": claim.dl_no,
@@ -259,7 +260,7 @@ class MockDatabase:
             supa_rec["id"] = claim.id
             supa_rec["claim_number"] = claim.claim_number
             supa_rec["claimant_name"] = claim.claimant_name
-            supa_rec["user_email"] = supa_rec.get("user_email")
+            supa_rec["user_email"] = claim.user_email or supa_rec.get("user_email")
             supa_rec["vehicle_no"] = claim.vehicle_no
             supa_rec["policy_no"] = claim.policy_no
             supa_rec["dl_no"] = claim.dl_no

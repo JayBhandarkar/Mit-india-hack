@@ -68,6 +68,7 @@ class ClaimItem(BaseModel):
     id: str
     claim_number: str
     claimant_name: str
+    user_email: Optional[str] = None
     vehicle_no: str
     policy_no: str
     dl_no: str

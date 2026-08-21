@@ -82,6 +82,7 @@ export interface ClaimItem {
   id: string;
   claim_number: string;
   claimant_name: string;
+  user_email?: string;
   vehicle_no: string;
   policy_no: string;
   dl_no: string;
