@@ -95,28 +95,19 @@ class SupabaseCloudDatabase:
             try:
                 res = self.client.table("claims").select("*").order("created_at", desc=True).execute()
                 if res.data:
-                    test_exact_ids = [
-                        "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", "8fcb2c39-0b4e-4e10-b53f-03c97ffaa48f", 
-                        "dcad10ca-040f-45e3-bdc7-93fcd44925e7", "a69904b2-66e8-4de0-9fd5-c3e552f6d36a",
-                        "6940b4ae-7f0d-44ab-bc9d-38e99a649cbb", "0639a00e-9233-4f0a-9805-5d9ca20b9fc8",
-                        "398275b0-15ec-4fa7-8393-a4fb1715bd7e", "aeb2a9d8-f202-4a8d-80b4-5a02318ca273",
-                        "e421d572-2b66-42f7-9e88-ce1086347812", "e9c4d7a3-368f-4ea6-8d54-d71018f5dca8",
-                        "3ee0fdd9-fcef-4855-9cf6-b1d01257a763", "d0103ffe-3450-496a-8cf9-8100f860e88b",
-                        "ffd41689-5ba2-471e-bb0f-2785a5875d63", "6f6ab7f9-491e-4a56-95c9-aa1ab2084459",
-                        "ecf2391e-e3c9-46df-8d40-711e42fe5cf9", "73947c07-f1b1-407d-a4f5-eefedb576709",
-                        "b4524c1b-c2e0-497f-a96e-8a8d1c16c150"
-                    ]
-                    test_prefixes = [
-                        "CLM-2026-9948", "CLM-2026-85CC", "CLM-2026-698F", "CLM-2026-3B37",
-                        "CLM-2026-EC40", "CLM-2026-22DF", "CLM-2026-DFE5", "CLM-2026-E2F0",
-                        "CLM-2026-0BB9", "CLM-2026-TESTSUPA", "CLM-2026-7162", "CLM-2026-TESTREPLACE",
-                        "CLM-2026-SUPAPURE", "CLM-2026-661A"
+                    old_test_ids = [
+                        "CLM-2026-8646", "CLM-2026-661A", "CLM-2026-SUPAPURE", "CLM-2026-TESTREPLACE",
+                        "CLM-2026-7162", "CLM-2026-TESTSUPA", "CLM-2026-0BB9", "CLM-2026-E2F0",
+                        "CLM-2026-DFE5", "CLM-2026-22DF", "CLM-2026-EC40", "CLM-2026-3B37",
+                        "CLM-2026-0013", "CLM-2026-698F", "CLM-2026-85CC", "CLM-2026-9948",
+                        "3b2325b4-f175-49bd-af2b-6dbc416abef0", "bf698d53-0070-457a-8b5c-5e8e1fa31c12",
+                        "fe763f79-399c-4ccd-be85-127ac4fe6d75"
                     ]
                     clean = [
                         d for d in res.data 
                         if d.get("claimant_name") != "Rajesh Kumar"
-                        and d.get("id") not in test_exact_ids
-                        and not any(str(d.get("claim_number", "")).startswith(p) for p in test_prefixes)
+                        and d.get("id") not in old_test_ids
+                        and not any(str(d.get("claim_number", "")).startswith(p) for p in old_test_ids)
                     ]
                     
                     for item in clean:
@@ -137,20 +128,35 @@ class SupabaseCloudDatabase:
                             loc_raw = item.get("incident_location", "")
                             loc_clean, doc_list, owner_email = _decode_metadata_from_location(loc_raw)
                             
-                            if base_id in claims_map:
-                                for d in doc_list:
-                                    existing_fn = [ex.get("filename") for ex in claims_map[base_id]["documents"]]
-                                    if d.get("filename") not in existing_fn:
-                                        claims_map[base_id]["documents"].append(d)
-                                
-                                if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
-                                    claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
-                                if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
-                                    claims_map[base_id]["policy_no"] = item.get("policy_no")
-                                if item.get("dl_no") and item.get("dl_no") != "Pending DL No":
-                                    claims_map[base_id]["dl_no"] = item.get("dl_no")
-                                if item.get("vehicle_model") and item.get("vehicle_model") != "Vehicle":
-                                    claims_map[base_id]["vehicle_model"] = item.get("vehicle_model")
+                            if base_id not in claims_map:
+                                claims_map[base_id] = {
+                                    "id": base_id,
+                                    "claim_number": base_id,
+                                    "claimant_name": item.get("claimant_name", "Policyholder"),
+                                    "user_email": owner_email or "",
+                                    "vehicle_no": item.get("vehicle_no", "Pending Reg No"),
+                                    "policy_no": item.get("policy_no", "Pending Policy No"),
+                                    "dl_no": item.get("dl_no", "Pending DL No"),
+                                    "incident_date": item.get("incident_date", "2026-08-21"),
+                                    "incident_location": loc_clean,
+                                    "vehicle_model": item.get("vehicle_model", "Vehicle"),
+                                    "status": item.get("status", "REVIEW"),
+                                    "documents": []
+                                }
+
+                            for d in doc_list:
+                                existing_fn = [ex.get("filename") for ex in claims_map[base_id]["documents"]]
+                                if d.get("filename") not in existing_fn:
+                                    claims_map[base_id]["documents"].append(d)
+                            
+                            if item.get("vehicle_no") and item.get("vehicle_no") != "Pending Reg No":
+                                claims_map[base_id]["vehicle_no"] = item.get("vehicle_no")
+                            if item.get("policy_no") and item.get("policy_no") != "Pending Policy No":
+                                claims_map[base_id]["policy_no"] = item.get("policy_no")
+                            if item.get("dl_no") and item.get("dl_no") != "Pending DL No":
+                                claims_map[base_id]["dl_no"] = item.get("dl_no")
+                            if item.get("vehicle_model") and item.get("vehicle_model") != "Vehicle":
+                                claims_map[base_id]["vehicle_model"] = item.get("vehicle_model")
 
                     all_claims = list(claims_map.values())
                     
@@ -220,6 +226,8 @@ class SupabaseCloudDatabase:
             primary_record["incident_location"] = loc_clean
             primary_record["user_email"] = owner_email or ""
             primary_record["documents"] = docs_list
+            if docs_list and len(docs_list) > 0 and not primary_record.get("extracted_json"):
+                primary_record["extracted_json"] = docs_list[0].get("extracted_json")
             return primary_record
         except Exception as e:
             print(f"[NOTE] Fetching claim by ID from Supabase: {e}")

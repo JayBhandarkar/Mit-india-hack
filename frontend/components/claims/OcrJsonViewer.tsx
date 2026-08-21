@@ -8,7 +8,7 @@ interface OcrJsonViewerProps {
 }
 
 export default function OcrJsonViewer({ ocrBundle }: OcrJsonViewerProps) {
-  if (!ocrBundle || !ocrBundle.extracted_fields) {
+  if (!ocrBundle) {
     return (
       <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-500 font-medium">
         No document extraction payload selected. Upload a document to view extracted fields.
@@ -16,8 +16,30 @@ export default function OcrJsonViewer({ ocrBundle }: OcrJsonViewerProps) {
     );
   }
 
-  const fields = ocrBundle.extracted_fields || {};
+  // Robustly handle both Dictionary and Array formats for extracted_fields
+  let fields: Record<string, any> = {};
+  
+  if (Array.isArray(ocrBundle.extracted_fields)) {
+    ocrBundle.extracted_fields.forEach((item: any) => {
+      if (item && item.field_name) {
+        fields[item.field_name] = item.value;
+      }
+    });
+  } else if (ocrBundle.extracted_fields && typeof ocrBundle.extracted_fields === 'object') {
+    fields = ocrBundle.extracted_fields;
+  } else if (typeof ocrBundle === 'object') {
+    fields = ocrBundle;
+  }
+
   const statusMap = ocrBundle.field_status_map || {};
+
+  if (Object.keys(fields).length === 0) {
+    return (
+      <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-500 font-medium">
+        No fields extracted for this document.
+      </div>
+    );
+  }
 
   // Build human-readable field labels
   const formatLabel = (key: string) => {

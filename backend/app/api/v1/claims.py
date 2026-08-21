@@ -46,16 +46,23 @@ def get_claim_details(claim_id: str):
 def get_claim_ocr_json(claim_id: str):
     """Returns saved extracted JSON payload from Supabase Cloud PostgreSQL."""
     supa_record = supabase_cloud_db.fetch_claim_by_id(claim_id)
-    if supa_record and supa_record.get("extracted_json"):
-        raw_val = supa_record["extracted_json"]
-        if isinstance(raw_val, str):
-            try:
-                return json.loads(raw_val)
-            except Exception:
-                pass
-        elif isinstance(raw_val, dict):
-            return raw_val
-    return None
+    if supa_record:
+        if supa_record.get("extracted_json"):
+            raw_val = supa_record["extracted_json"]
+            if isinstance(raw_val, str):
+                try:
+                    return json.loads(raw_val)
+                except Exception:
+                    pass
+            elif isinstance(raw_val, dict):
+                return raw_val
+
+        docs = supa_record.get("documents", [])
+        if docs and isinstance(docs, list) and len(docs) > 0:
+            for d in docs:
+                if d.get("extracted_json"):
+                    return d.get("extracted_json")
+    return {}
 
 @router.post("/ocr-extract")
 async def extract_ocr_json(

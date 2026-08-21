@@ -29,8 +29,11 @@ class OpenAiVisionEngine:
     structured JSON fields & text lines.
     """
 
-    def __init__(self, storage_dir: str = DEFAULT_STORAGE_DIR):
-        self.storage_dir = storage_dir
+    def __init__(self, storage_dir: str = None):
+        if storage_dir is None:
+            self.storage_dir = DEFAULT_STORAGE_DIR
+        else:
+            self.storage_dir = storage_dir
         os.makedirs(self.storage_dir, exist_ok=True)
         self.api_key = os.getenv("OPENAI_API_KEY", "")
         self.client = None
