@@ -11,7 +11,7 @@ class OcrField(BaseModel):
 class DocumentExtraction(BaseModel):
     document_type: str # 'RC_BOOK' | 'DRIVING_LICENCE' | 'CLAIM_FORM' | 'POLICY'
     file_name: str
-    status: str # 'VERIFIED' | 'FLAGGED' | 'UNREADABLE'
+    status: str # 'VERIFIED' | 'NEEDS REVIEW' | 'MISSING'
     extracted_fields: List[OcrField]
 
 class DiscrepancyItem(BaseModel):
@@ -40,16 +40,19 @@ class RepairCostEstimate(BaseModel):
 
 class FraudIndicator(BaseModel):
     code: str
-    weight: int
+    weight: Optional[int] = 0
     title: str
     description: str
     severity: str # 'HIGH' | 'MEDIUM' | 'LOW'
 
 class FraudRiskScore(BaseModel):
-    score: int # 0 - 100
     risk_level: str # 'LOW' | 'MEDIUM' | 'HIGH'
-    indicators: List[FraudIndicator]
+    reasons: List[str] = Field(default_factory=list)
+    recommendation: str = "MANUAL INVESTIGATION" # 'NORMAL PROCESSING' | 'MANUAL REVIEW' | 'MANUAL INVESTIGATION'
+    recommendation_reason: Optional[str] = None
+    indicators: List[FraudIndicator] = Field(default_factory=list)
     summary_explanation: str
+    score: Optional[int] = None
 
 class ClaimItem(BaseModel):
     id: str
@@ -61,6 +64,7 @@ class ClaimItem(BaseModel):
     incident_date: str
     incident_location: str
     vehicle_model: str
+    claim_description: Optional[str] = None
     status: str # 'SUBMITTED' | 'APPROVED' | 'MORE_INFO' | 'REVIEW' | 'REJECTED' | 'SETTLED'
     documents: List[DocumentExtraction]
     discrepancies: List[DiscrepancyItem]
@@ -71,7 +75,7 @@ class ClaimItem(BaseModel):
 class ClaimDecisionRequest(BaseModel):
     action: str # 'APPROVE' | 'REQUEST_INFO' | 'REVIEW' | 'REJECT'
     notes: Optional[str] = None
-    officer_name: Optional[str] = "Claims Officer Admin"
+    officer_name: Optional[str] = "Claims Officer"
 
 class ChatRequest(BaseModel):
     claim_id: str

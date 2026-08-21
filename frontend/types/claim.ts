@@ -1,3 +1,8 @@
+export type DocumentStatus = 'VERIFIED' | 'NEEDS REVIEW' | 'MISSING';
+export type DamageSeverity = 'MINOR' | 'MODERATE' | 'SEVERE';
+export type ClaimRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+export type RecommendationType = 'NORMAL PROCESSING' | 'MANUAL REVIEW' | 'MANUAL INVESTIGATION';
+
 export interface OcrField {
   field_name: string;
   value: string;
@@ -8,7 +13,7 @@ export interface OcrField {
 export interface DocumentExtraction {
   document_type: 'RC_BOOK' | 'DRIVING_LICENCE' | 'CLAIM_FORM' | 'POLICY';
   file_name: string;
-  status: 'VERIFIED' | 'FLAGGED' | 'UNREADABLE';
+  status: DocumentStatus;
   extracted_fields: OcrField[];
 }
 
@@ -25,10 +30,15 @@ export interface DiscrepancyItem {
 
 export interface DamagedPart {
   part_name: string;
-  severity: 'MINOR' | 'MODERATE' | 'SEVERE';
+  severity: DamageSeverity;
   cost_min: number;
   cost_max: number;
   confidence: number;
+}
+
+export interface CostBreakdownItem {
+  category: string;
+  range_text: string;
 }
 
 export interface RepairCostEstimate {
@@ -37,21 +47,25 @@ export interface RepairCostEstimate {
   currency: string;
   formatted_range: string;
   damaged_parts: DamagedPart[];
+  cost_breakdown?: CostBreakdownItem[];
+  disclaimer?: string;
 }
 
 export interface FraudIndicator {
   code: string;
-  weight: number;
   title: string;
   description: string;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 
 export interface FraudRiskScore {
-  score: number;
-  risk_level: 'LOW' | 'MEDIUM' | 'HIGH';
+  risk_level: ClaimRiskLevel;
+  reasons: string[];
+  recommendation: RecommendationType;
+  recommendation_reason?: string;
   indicators: FraudIndicator[];
   summary_explanation: string;
+  score?: number; // Optional reference
 }
 
 export interface ClaimItem {
@@ -64,17 +78,12 @@ export interface ClaimItem {
   incident_date: string;
   incident_location: string;
   vehicle_model: string;
+  claim_description?: string;
   status: 'SUBMITTED' | 'APPROVED' | 'MORE_INFO' | 'REVIEW' | 'REJECTED' | 'SETTLED';
   documents: DocumentExtraction[];
   discrepancies: DiscrepancyItem[];
   repair_estimate: RepairCostEstimate;
   fraud_risk: FraudRiskScore;
   created_at: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  sender: 'USER' | 'AI';
-  text: string;
-  timestamp: string;
+  accident_image_url?: string;
 }
