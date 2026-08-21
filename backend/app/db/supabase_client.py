@@ -356,4 +356,10 @@ class SupabaseCloudDatabase:
                         return cached
         return None
 
+    def fetch_officer_by_badge_or_email(self, identifier: str) -> Optional[Dict[str, Any]]:
+        return None
+
 supabase_cloud_db = SupabaseCloudDatabase()
+supabase_service = supabase_cloud_db
+
+
