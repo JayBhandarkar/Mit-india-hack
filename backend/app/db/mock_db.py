@@ -29,6 +29,64 @@ def _format_docs_for_pydantic(raw_docs: list) -> list:
             ))
     return formatted
 
+def _format_repair_estimate_for_pydantic(raw_est: Any) -> Optional[RepairCostEstimate]:
+    if not raw_est or not isinstance(raw_est, dict):
+        return None
+    try:
+        damaged_parts = []
+        total_min = float(raw_est.get("total_min", 0.0))
+        total_max = float(raw_est.get("total_max", 0.0))
+        
+        parts_list = raw_est.get("damaged_parts") or raw_est.get("DamagedParts") or []
+        for part in parts_list:
+            cost_min = float(part.get("cost_min", 0.0))
+            cost_max = float(part.get("cost_max", 0.0))
+            if cost_min == 0 and cost_max == 0 and part.get("RepairCost"):
+                try:
+                    parts_costs = str(part.get("RepairCost")).replace('INR', '').replace('₹', '').replace(',', '').split(' - ')
+                    if len(parts_costs) == 2:
+                        cost_min = float(parts_costs[0].strip())
+                        cost_max = float(parts_costs[1].strip())
+                except Exception:
+                    pass
+            
+            if total_min == 0 and total_max == 0:
+                total_min += cost_min
+                total_max += cost_max
+                
+            sev_raw = str(part.get("severity") or part.get("DamageType") or "MINOR").upper()
+            if sev_raw not in ("MINOR", "MODERATE", "SEVERE"):
+                sev_raw = "MINOR"
+                
+            bbox_data = part.get("bounding_box") or part.get("BoundingBox")
+            bbox = BoundingBox(**bbox_data) if isinstance(bbox_data, dict) else None
+            
+            damaged_parts.append(DamagedPart(
+                part_name=part.get("part_name") or part.get("PartName") or "Vehicle Part",
+                severity=sev_raw,
+                cost_min=cost_min,
+                cost_max=cost_max,
+                confidence=float(part.get("confidence") or part.get("Confidence") or 0.85),
+                bounding_box=bbox
+            ))
+            
+        img_url = raw_est.get("image_url") or raw_est.get("ImageUrl")
+        img_name = raw_est.get("image_name") or raw_est.get("ImageName")
+        formatted_range = raw_est.get("formatted_range") or raw_est.get("EstimatedRepairCost") or f"INR {int(total_min):,} - {int(total_max):,}"
+        
+        return RepairCostEstimate(
+            total_min=total_min,
+            total_max=total_max,
+            currency="INR",
+            formatted_range=formatted_range,
+            damaged_parts=damaged_parts,
+            image_url=img_url,
+            image_name=img_name
+        )
+    except Exception as e:
+        print("[NOTE] Repair estimate format note:", e)
+        return None
+
 class MockDatabase:
     """
     Database Manager backed 100% by Supabase Cloud PostgreSQL Client.
@@ -43,6 +101,7 @@ class MockDatabase:
             for d in supa_data:
                 try:
                     canonical_id = d.get("claim_number") or d.get("id")
+                    parsed_est = _format_repair_estimate_for_pydantic(d.get("repair_estimate"))
                     c = ClaimItem(
                         id=canonical_id,
                         claim_number=canonical_id,
@@ -56,7 +115,7 @@ class MockDatabase:
                         status=d.get("status", "REVIEW"),
                         documents=_format_docs_for_pydantic(d.get("documents", []) or []),
                         discrepancies=d.get("discrepancies", []) or [],
-                        repair_estimate=d.get("repair_estimate"),
+                        repair_estimate=parsed_est,
                         fraud_risk=FraudRiskScore(
                             score=d.get("fraud_score", 20),
                             risk_level=d.get("risk_level", "LOW"),
@@ -74,11 +133,14 @@ class MockDatabase:
 
     def get_by_id(self, claim_id: str) -> Optional[ClaimItem]:
         if claim_id in self._claims_map:
-            return self._claims_map[claim_id]
+            cached = self._claims_map[claim_id]
+            if cached.repair_estimate:
+                return cached
         
         supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id)
         if supa_rec:
             canonical_id = supa_rec.get("claim_number") or supa_rec.get("id")
+            parsed_est = _format_repair_estimate_for_pydantic(supa_rec.get("repair_estimate"))
             claim = ClaimItem(
                 id=canonical_id,
                 claim_number=canonical_id,
@@ -92,7 +154,7 @@ class MockDatabase:
                 status=supa_rec.get("status", "REVIEW"),
                 documents=_format_docs_for_pydantic(supa_rec.get("documents", []) or []),
                 discrepancies=supa_rec.get("discrepancies", []) or [],
-                repair_estimate=supa_rec.get("repair_estimate"),
+                repair_estimate=parsed_est,
                 fraud_risk=FraudRiskScore(
                     score=supa_rec.get("fraud_score", 20),
                     risk_level=supa_rec.get("risk_level", "LOW"),
@@ -113,6 +175,7 @@ class MockDatabase:
         
         doc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.documents]
         disc_list = [d.model_dump() if hasattr(d, "model_dump") else d for d in claim.discrepancies]
+        est_dict = claim.repair_estimate.model_dump() if claim.repair_estimate and hasattr(claim.repair_estimate, "model_dump") else (claim.repair_estimate if isinstance(claim.repair_estimate, dict) else None)
 
         claim_dict = {
             "id": claim.id,
@@ -128,6 +191,7 @@ class MockDatabase:
             "status": claim.status,
             "documents": doc_list,
             "discrepancies": disc_list,
+            "repair_estimate": est_dict,
             "fraud_score": claim.fraud_risk.score if claim.fraud_risk else 20,
             "risk_level": claim.fraud_risk.risk_level if claim.fraud_risk else "LOW",
             "created_at": claim.created_at
@@ -147,55 +211,26 @@ class MockDatabase:
         return None
 
     def update_repair_estimate(self, claim_id: str, repair_estimate: Dict[str, Any]) -> Optional[ClaimItem]:
-        """Update repair estimate for a claim"""
+        """Update repair estimate for a claim and persist 100% natively in Supabase"""
         claim = self.get_by_id(claim_id)
         if claim:
-            damaged_parts = []
-            total_min = 0.0
-            total_max = 0.0
-
-            for part in repair_estimate.get('DamagedParts', []):
-                cost_min = 0.0
-                cost_max = 0.0
-                repair_cost_str = part.get('RepairCost', '')
-                try:
-                    parts_costs = repair_cost_str.replace('₹', '').replace(',', '').split(' - ')
-                    if len(parts_costs) == 2:
-                        cost_min = float(parts_costs[0].strip())
-                        cost_max = float(parts_costs[1].strip())
-                except (ValueError, IndexError):
-                    pass
-
-                total_min += cost_min
-                total_max += cost_max
-
-                severity_raw = part.get('DamageType', 'Minor').upper()
-                if severity_raw not in ('MINOR', 'MODERATE', 'SEVERE'):
-                    severity_raw = 'MINOR'
-
-                bbox_data = part.get('BoundingBox')
-                bbox = BoundingBox(**bbox_data) if isinstance(bbox_data, dict) else None
-
-                damaged_parts.append(DamagedPart(
-                    part_name=part.get('PartName', ''),
-                    severity=severity_raw,
-                    cost_min=cost_min,
-                    cost_max=cost_max,
-                    confidence=part.get('Confidence', 0.0),
-                    bounding_box=bbox
-                ))
-
-            claim.repair_estimate = RepairCostEstimate(
-                total_min=total_min,
-                total_max=total_max,
-                currency="INR",
-                formatted_range=repair_estimate.get('EstimatedRepairCost', '₹0 - ₹0'),
-                damaged_parts=damaged_parts
-            )
-
+            parsed_est = _format_repair_estimate_for_pydantic(repair_estimate)
+            claim.repair_estimate = parsed_est
             self._claims_map[claim_id] = claim
+            self._claims_map[claim.claim_number] = claim
 
             supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id) or {}
+            supa_rec["id"] = claim.id
+            supa_rec["claim_number"] = claim.claim_number
+            supa_rec["claimant_name"] = claim.claimant_name
+            supa_rec["user_email"] = supa_rec.get("user_email")
+            supa_rec["vehicle_no"] = claim.vehicle_no
+            supa_rec["policy_no"] = claim.policy_no
+            supa_rec["dl_no"] = claim.dl_no
+            supa_rec["incident_date"] = claim.incident_date
+            supa_rec["incident_location"] = claim.incident_location
+            supa_rec["vehicle_model"] = claim.vehicle_model
+            supa_rec["status"] = claim.status
             supa_rec["repair_estimate"] = repair_estimate
             supabase_cloud_db.insert_claim(supa_rec)
 
@@ -212,4 +247,3 @@ class MockDatabase:
 
 ClaimDatabase = MockDatabase
 claim_db = MockDatabase()
-

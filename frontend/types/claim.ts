@@ -57,6 +57,8 @@ export interface RepairCostEstimate {
   damaged_parts: DamagedPart[];
   cost_breakdown?: CostBreakdownItem[];
   disclaimer?: string;
+  image_url?: string;
+  image_name?: string;
 }
 
 export interface FraudIndicator {

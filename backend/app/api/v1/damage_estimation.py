@@ -88,9 +88,15 @@ async def analyze_damage_image(
             }
         }
         
+        first_img_name = images[0].filename if len(images) > 0 else "damage.jpg"
+        first_saved_name = f"{claim_id}_1_{first_img_name}"
+        first_img_url = f"http://localhost:8000/uploads/damage_photos/{first_saved_name}"
+
         # Update claim with repair estimate
         repair_estimate = {
-            'EstimatedRepairCost': f"₹{total_min_cost:,} - ₹{total_max_cost:,}",
+            'EstimatedRepairCost': f"INR {total_min_cost:,} - {total_max_cost:,}",
+            'ImageUrl': first_img_url,
+            'ImageName': first_img_name,
             'DamagedParts': []
         }
         

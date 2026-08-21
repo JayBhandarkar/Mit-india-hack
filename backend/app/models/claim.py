@@ -44,6 +44,9 @@ class RepairCostEstimate(BaseModel):
     currency: str = "INR"
     formatted_range: str
     damaged_parts: List[DamagedPart]
+    image_url: Optional[str] = None
+    image_name: Optional[str] = None
+
 
 class FraudIndicator(BaseModel):
     code: str
