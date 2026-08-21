@@ -116,6 +116,7 @@ class SupabaseCloudDatabase:
                         "CLM-2026-7162", "CLM-2026-TESTSUPA", "CLM-2026-0BB9", "CLM-2026-E2F0",
                         "CLM-2026-DFE5", "CLM-2026-22DF", "CLM-2026-EC40", "CLM-2026-3B37",
                         "CLM-2026-0013", "CLM-2026-698F", "CLM-2026-85CC", "CLM-2026-9948",
+                        "CLM-2026-04A9#EST#001", "e36bb2c2-d1e5-4402-8e05-d0de5f4142d2",
                         "3b2325b4-f175-49bd-af2b-6dbc416abef0", "bf698d53-0070-457a-8b5c-5e8e1fa31c12",
                         "fe763f79-399c-4ccd-be85-127ac4fe6d75"
                     ]
