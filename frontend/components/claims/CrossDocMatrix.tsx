@@ -1,82 +1,174 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { DiscrepancyItem, DocumentExtraction } from '@/types/claim';
-import { DOCUMENT_TYPE_LABELS } from '@/lib/constants/claims';
+import { DOCUMENT_TYPE_LABELS, DOCUMENT_STATUS_MAP } from '@/lib/constants/claims';
+import { FileText, CheckCircle2, AlertCircle, FileCheck, Layers } from 'lucide-react';
 
 interface CrossDocMatrixProps {
   documents: DocumentExtraction[];
   discrepancies: DiscrepancyItem[];
+  claimantName?: string;
+  vehicleNo?: string;
+  policyNo?: string;
 }
 
-export default function CrossDocMatrix({ documents, discrepancies }: CrossDocMatrixProps) {
+export default function CrossDocMatrix({
+  documents,
+  discrepancies,
+  claimantName = '',
+  vehicleNo = '',
+  policyNo = ''
+}: CrossDocMatrixProps) {
+  const [selectedDocIndex, setSelectedDocIndex] = useState<number>(0);
+  const activeDoc = documents[selectedDocIndex] || documents[0];
+
   return (
-    <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-5 space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+      <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-            Document Intelligence & Verification Matrix
-          </h3>
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Document Verification
+          </h2>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Cross-referenced OCR analysis across submitted claim records
+            Click on a document to inspect OCR extraction and cross-check records
           </p>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-          {discrepancies.length} Discrepancies
+        <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block">
+          Select document to view details
         </span>
       </div>
 
-      {/* Document Status Badges */}
+      {/* Selectable Document List */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {documents.map((doc, idx) => (
-          <div key={idx} className="bg-slate-50/80 border border-slate-200/80 rounded-lg p-3 flex items-start justify-between text-xs">
-            <div>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                {DOCUMENT_TYPE_LABELS[doc.document_type] || doc.document_type}
+        {documents.map((doc, idx) => {
+          const isSelected = selectedDocIndex === idx;
+          const docStatus = doc.status;
+          const statusConfig = DOCUMENT_STATUS_MAP[docStatus as keyof typeof DOCUMENT_STATUS_MAP] || DOCUMENT_STATUS_MAP.VERIFIED;
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setSelectedDocIndex(idx)}
+              className={`rounded-lg p-3 text-left transition-all border flex items-center justify-between text-xs cursor-pointer ${
+                isSelected
+                  ? 'bg-indigo-50/40 border-indigo-500 ring-1 ring-indigo-500/20 shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100/70 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <FileText className={`w-4 h-4 shrink-0 ${isSelected ? 'text-indigo-600' : 'text-slate-500'}`} />
+                <div>
+                  <span className={`font-bold block ${isSelected ? 'text-indigo-950' : 'text-slate-800'}`}>
+                    {DOCUMENT_TYPE_LABELS[doc.document_type] || doc.document_type}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block truncate max-w-[120px]">
+                    {doc.file_name}
+                  </span>
+                </div>
+              </div>
+              <span className={`text-[11px] font-bold px-2 py-0.5 rounded border shrink-0 ${statusConfig.badgeStyle}`}>
+                {statusConfig.symbol} {statusConfig.label}
               </span>
-              <span className="font-semibold text-slate-900 block mt-0.5">{doc.file_name}</span>
-              <span className="text-[11px] text-slate-500 block mt-1">{doc.extracted_fields.length} Fields Verified</span>
-            </div>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-              doc.status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-            }`}>
-              {doc.status}
-            </span>
-          </div>
-        ))}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Discrepancy Table */}
+      {/* Selected Document Details & Extracted Fields */}
+      {activeDoc && (
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
+            <div className="flex items-center gap-2">
+              <Layers className="w-3.5 h-3.5 text-indigo-600" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                Selected: {DOCUMENT_TYPE_LABELS[activeDoc.document_type] || activeDoc.document_type} ({activeDoc.file_name})
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500 font-medium">
+              {activeDoc.extracted_fields.length} Extracted Fields
+            </span>
+          </div>
+
+          {activeDoc.extracted_fields.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              {activeDoc.extracted_fields.map((field, fIdx) => (
+                <div key={fIdx} className="bg-white p-2.5 rounded border border-slate-200 shadow-2xs">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                      {field.field_name}
+                    </span>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                      field.status === 'MATCH'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}>
+                      {field.status}
+                    </span>
+                  </div>
+                  <span className="font-bold text-slate-900 block truncate">{field.value}</span>
+                  <span className="text-[10px] text-slate-400 block mt-0.5 font-medium">
+                    OCR Confidence: {(field.confidence * 100).toFixed(0)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="bg-white p-2.5 rounded border border-slate-200">
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">Claimant</span>
+                <span className="font-bold text-slate-900">{claimantName}</span>
+              </div>
+              <div className="bg-white p-2.5 rounded border border-slate-200">
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">Vehicle Number</span>
+                <span className="font-bold text-slate-900">{vehicleNo}</span>
+              </div>
+              <div className="bg-white p-2.5 rounded border border-slate-200">
+                <span className="text-slate-400 text-[10px] uppercase font-bold block">Policy Number</span>
+                <span className="font-bold text-slate-900">{policyNo}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Discrepancy / Mismatch Comparison */}
       {discrepancies.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-            Field Discrepancy Findings
+        <div className="space-y-3 pt-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 block">
+            Comparison & Mismatches Detected
           </span>
-          <div className="space-y-2">
+
+          <div className="space-y-2.5">
             {discrepancies.map((disc) => (
               <div
                 key={disc.id}
-                className="p-3 bg-slate-50/60 border border-slate-200 rounded-lg text-xs font-medium space-y-1.5"
+                className="p-3.5 bg-rose-50/40 border border-rose-200 rounded-lg text-xs space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">{disc.field_compared}</span>
-                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
-                    disc.severity === 'CRITICAL' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}>
-                    {disc.severity}
+                  <span className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">
+                    {disc.field_compared.toUpperCase()} MISMATCH
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200">
+                    ⚠ NEEDS REVIEW
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] bg-white p-2 rounded border border-slate-200">
+
+                <div className="grid grid-cols-2 gap-3 text-xs bg-white p-2.5 rounded border border-rose-100">
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">{disc.doc1_type}</span>
-                    <span className="font-semibold text-slate-800">{disc.doc1_value}</span>
+                    <span className="text-[10px] text-slate-400 font-bold block">{disc.doc1_type}</span>
+                    <span className="font-bold text-slate-800">{disc.doc1_value}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">{disc.doc2_type}</span>
-                    <span className="font-semibold text-rose-700">{disc.doc2_value}</span>
+                    <span className="text-[10px] text-slate-400 font-bold block">{disc.doc2_type}</span>
+                    <span className="font-bold text-rose-700">{disc.doc2_value}</span>
                   </div>
                 </div>
-                <p className="text-slate-600 text-[11px]">{disc.explanation}</p>
+
+                <p className="text-slate-600 text-[11px] font-medium leading-relaxed">
+                  {disc.explanation}
+                </p>
               </div>
             ))}
           </div>

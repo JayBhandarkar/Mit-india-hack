@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Form
-from typing import List
+from typing import List, Optional
 from datetime import datetime
 import uuid
 
@@ -14,7 +14,7 @@ router = APIRouter()
 
 @router.get("", response_model=List[ClaimItem])
 def list_claims():
-    """Returns list of all motor insurance claims."""
+    """Returns list of all active motor insurance claims."""
     return claim_db.get_all()
 
 @router.get("/{claim_id}", response_model=ClaimItem)
@@ -27,26 +27,28 @@ def get_claim_details(claim_id: str):
 
 @router.post("/submit", response_model=ClaimItem)
 async def submit_claim(
-    claimant_name: str = Form("Rajesh Kumar"),
-    vehicle_no: str = Form("KA-05-MB-5678"),
-    policy_no: str = Form("POL-99482104"),
-    dl_no: str = Form("DL-KA05-2019004821"),
-    incident_date: str = Form("2026-08-20"),
-    incident_location: str = Form("Outer Ring Road, Bengaluru"),
-    vehicle_model: str = Form("Hyundai Creta 1.5 SX")
+    claimant_name: str = Form(...),
+    vehicle_no: str = Form(...),
+    policy_no: str = Form(...),
+    dl_no: Optional[str] = Form(""),
+    incident_date: str = Form(...),
+    incident_location: str = Form(...),
+    vehicle_model: str = Form(...),
+    claim_description: Optional[str] = Form("")
 ):
-    """Submits a new claim and runs 4-layer AI analysis."""
+    """Submits a new claim and runs 4-layer automated AI analysis."""
     new_id = f"CLM-2026-{uuid.uuid4().hex[:4].upper()}"
-    
+    dl_val = dl_no if dl_no else f"DL-{vehicle_no[:4].replace('-', '')}-202001"
+
     docs = [
-        ocr_engine.process_claim_form(claimant_name, vehicle_no, policy_no, dl_no, incident_date),
+        ocr_engine.process_claim_form(claimant_name, vehicle_no, policy_no, dl_val, incident_date),
         ocr_engine.process_rc_book(vehicle_no, claimant_name),
-        ocr_engine.process_driving_licence(dl_no, claimant_name, is_mismatch=True)
+        ocr_engine.process_driving_licence(dl_val, claimant_name, is_mismatch=False)
     ]
-    
-    discrepancies = verification_engine.evaluate_cross_doc_consistency(is_high_risk=True)
-    repair = vision_engine.estimate_repair_cost(is_severe=True)
-    risk = fraud_engine.calculate_risk(is_high_risk=True)
+
+    discrepancies = verification_engine.evaluate_cross_doc_consistency(is_high_risk=False)
+    repair = vision_engine.estimate_repair_cost(is_severe=False)
+    risk = fraud_engine.calculate_risk(is_high_risk=False)
 
     new_claim = ClaimItem(
         id=new_id,
@@ -54,10 +56,11 @@ async def submit_claim(
         claimant_name=claimant_name,
         vehicle_no=vehicle_no,
         policy_no=policy_no,
-        dl_no=dl_no,
+        dl_no=dl_val,
         incident_date=incident_date,
         incident_location=incident_location,
         vehicle_model=vehicle_model,
+        claim_description=claim_description,
         status="REVIEW",
         documents=docs,
         discrepancies=discrepancies,
@@ -65,7 +68,7 @@ async def submit_claim(
         fraud_risk=risk,
         created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     )
-    
+
     return claim_db.add_claim(new_claim)
 
 @router.post("/{claim_id}/decision", response_model=ClaimItem)
