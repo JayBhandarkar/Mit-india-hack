@@ -5,7 +5,12 @@ import logging
 import httpx
 from typing import List, Optional, Dict, Any
 from dotenv import load_dotenv
-from supabase import create_client, Client
+
+try:
+    from supabase import create_client, Client
+except ImportError:
+    create_client = None
+    Client = Any
 
 load_dotenv()
 
@@ -52,12 +57,12 @@ class SupabaseCloudDatabase:
         self._init_client()
 
     def _init_client(self):
-        if self.url and self.key:
+        if self.url and self.key and create_client is not None:
             try:
                 self.client = create_client(self.url, self.key)
-                print(f"✅ Live Supabase Cloud PostgreSQL Client Initialized: {self.url}")
+                print(f"[OK] Live Supabase Cloud PostgreSQL Client Initialized: {self.url}")
             except Exception as e:
-                print(f"⚠️ Supabase init note: {e}")
+                print(f"[NOTE] Supabase init note: {e}")
 
     @property
     def is_connected(self) -> bool:
@@ -129,7 +134,7 @@ class SupabaseCloudDatabase:
 
                     return list(claims_map.values())
             except Exception as e:
-                print(f"⚠️ Note on fetching claims from Supabase Cloud DB: {e}")
+                print(f"[NOTE] Fetching claims from Supabase Cloud DB: {e}")
         return []
 
     def fetch_claim_by_id(self, claim_id: str) -> Optional[Dict[str, Any]]:
@@ -168,7 +173,7 @@ class SupabaseCloudDatabase:
                     primary_record["documents"] = docs_list
                     return primary_record
         except Exception as e:
-            print(f"⚠️ Note on fetching claim by ID from Supabase: {e}")
+            print(f"[NOTE] Fetching claim by ID from Supabase: {e}")
         return None
 
     def insert_claim(self, claim_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -193,10 +198,10 @@ class SupabaseCloudDatabase:
 
             res = self.client.table("claims").insert(sanitized).execute()
             if res.data and len(res.data) > 0:
-                print(f"✅ Primary Claim '{sanitized.get('claim_number')}' persisted 100% cloud-natively to Supabase Cloud PostgreSQL!")
+                print(f"[OK] Primary Claim '{sanitized.get('claim_number')}' persisted to Supabase Cloud PostgreSQL")
                 return res.data[0]
         except Exception as e:
-            print(f"⚠️ Note on inserting claim to Supabase Cloud DB: {e}")
+            print(f"[NOTE] Inserting claim to Supabase Cloud DB: {e}")
         return claim_data
 
     def get_cached_document_ocr(self, claim_id: str, filename: str) -> Optional[Dict[str, Any]]:
@@ -247,9 +252,9 @@ class SupabaseCloudDatabase:
 
         try:
             self.client.table("claims").insert(doc_row).execute()
-            print(f"✅ Document record '{filename}' persisted 100% cloud-natively to Supabase Cloud PostgreSQL!")
+            print(f"[OK] Document record '{filename}' persisted to Supabase Cloud PostgreSQL")
         except Exception as e:
-            print(f"⚠️ Note on inserting document row to Supabase: {e}")
+            print(f"[NOTE] Inserting document row to Supabase: {e}")
 
         updated_claim = self.fetch_claim_by_id(base_claim_id) or {}
         return updated_claim.get("documents", [new_doc_entry])
@@ -270,7 +275,7 @@ class SupabaseCloudDatabase:
                     if results and len(results) > 0:
                         return results[0]
         except Exception as e:
-            print("Supabase fetch_officer warning:", e)
+            print("[NOTE] Supabase fetch_officer warning:", e)
         return None
 
 def Date_now():

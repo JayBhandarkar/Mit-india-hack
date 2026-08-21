@@ -26,7 +26,7 @@ def log_flush(msg: str):
 
 def print_banner(title: str):
     log_flush("\n" + "="*80)
-    log_flush(f"🚀 [CLAIM PILOT AI BACKEND] {title}")
+    log_flush(f"[CLAIM PILOT AI BACKEND] {title}")
     log_flush("="*80)
 
 @router.get("", response_model=List[ClaimItem])
@@ -73,18 +73,18 @@ async def extract_ocr_json(
     cat_type = doc_category if doc_category else "general"
 
     print_banner(f"DOCUMENT OCR EXTRACTION REQUEST FOR {target_id}: {filename} ({cat_type})")
-    log_flush(f"📁 Target Claim: {target_id} | Category: {cat_type} | File: {filename}")
+    log_flush(f"[INFO] Target Claim: {target_id} | Category: {cat_type} | File: {filename}")
 
     # 1. CHECK SUPABASE CACHE FOR PREVIOUSLY EXTRACTED DOCUMENT
     cached_json = supabase_cloud_db.get_cached_document_ocr(target_id, filename)
     if cached_json:
-        log_flush(f"⚡ [CACHE HIT] Document '{filename}' already extracted for claim '{target_id}'!")
-        log_flush(f"✅ Returning cached AI Vision payload from Supabase Cloud DB (0s execution).")
+        log_flush(f"[CACHE HIT] Document '{filename}' already extracted for claim '{target_id}'!")
+        log_flush(f"[OK] Returning cached AI Vision payload from Supabase Cloud DB.")
         log_flush("="*80 + "\n")
         return cached_json
 
     # 2. CACHE MISS: RUN AI VISION NEURAL ENGINE
-    log_flush("⚙️ [CACHE MISS] Running Neural AI Vision Extraction Engine...")
+    log_flush("[CACHE MISS] Running Neural AI Vision Extraction Engine...")
     log_flush("-" * 80)
 
     temp_path = os.path.join(TEMP_UPLOAD_DIR, filename)
@@ -123,7 +123,7 @@ async def extract_ocr_json(
     extracted_result["field_status_map"] = verif_eval.get("field_status_map", {})
 
     if all_4_uploaded:
-        log_flush("🎯 [ALL 4 DOCUMENTS UPLOADED] Triggering 3-Pillar Risk Engine & DB Persistence...")
+        log_flush("[ALL 4 DOCUMENTS UPLOADED] Triggering 3-Pillar Risk Engine & DB Persistence...")
         
         discrepancy_items = [
             DiscrepancyItem(
@@ -164,7 +164,7 @@ async def extract_ocr_json(
                 total_min=32000,
                 total_max=46000,
                 currency="INR",
-                formatted_range="₹32,000 - ₹46,000",
+                formatted_range="INR 32,000 - 46,000",
                 damaged_parts=[]
             ),
             fraud_risk=FraudRiskScore(
@@ -177,9 +177,9 @@ async def extract_ocr_json(
         )
 
         claim_db.add_claim(new_claim)
-        log_flush(f"✅ [SUCCESS] All 4 documents verified! Risk Level: {verif_eval.get('risk_level')} ({verif_eval.get('risk_score')}) saved to Supabase Cloud DB.")
+        log_flush(f"[OK] All 4 documents verified! Risk Level: {verif_eval.get('risk_level')} ({verif_eval.get('risk_score')}) saved to Supabase Cloud DB.")
     else:
-        log_flush(f"ℹ️ [{len(uploaded_cats)}/4 Documents Uploaded] Waiting for all 4 mandatory documents before calculating final Risk Level.")
+        log_flush(f"[INFO] [{len(uploaded_cats)}/4 Documents Uploaded] Waiting for all 4 mandatory documents.")
 
     log_flush("="*80 + "\n")
     return extracted_result
@@ -199,7 +199,7 @@ async def submit_claim(
     c_name = claimant_name if claimant_name else "Registered Policyholder"
     
     print_banner(f"REGISTERING NEW CLAIM FOR {new_id}")
-    log_flush(f"👤 Claimant: {c_name} | Claim ID: {new_id}")
+    log_flush(f"[INFO] Claimant: {c_name} | Claim ID: {new_id}")
 
     new_claim = ClaimItem(
         id=new_id,
@@ -218,7 +218,7 @@ async def submit_claim(
             total_min=15000,
             total_max=25000,
             currency="INR",
-            formatted_range="₹15,000 - ₹25,000",
+            formatted_range="INR 15,000 - 25,000",
             damaged_parts=[]
         ),
         fraud_risk=FraudRiskScore(

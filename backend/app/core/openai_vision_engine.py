@@ -6,9 +6,13 @@ import time
 import logging
 from typing import Dict, Any
 from dotenv import load_dotenv
-from openai import OpenAI
 
-load_dotenv("/Users/samarth/PROJECTS/mit-india/backend/.env")
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -16,30 +20,32 @@ def log_stream(msg: str):
     sys.stdout.write(msg + "\n")
     sys.stdout.flush()
 
+DEFAULT_STORAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "db", "extracted_json")
+
 class OpenAiVisionEngine:
     """
     AI Vision Document Intelligence Engine.
-    Reads 100% real document pixels from uploaded images/PDFs and returns
-    structured JSON fields & text lines with ZERO hallucination.
+    Reads document pixels from uploaded images/PDFs and returns
+    structured JSON fields & text lines.
     """
 
-    def __init__(self, storage_dir: str = "/Users/samarth/PROJECTS/mit-india/backend/app/db/extracted_json"):
+    def __init__(self, storage_dir: str = DEFAULT_STORAGE_DIR):
         self.storage_dir = storage_dir
         os.makedirs(self.storage_dir, exist_ok=True)
         self.api_key = os.getenv("OPENAI_API_KEY", "")
         self.client = None
-        if self.api_key:
+        if self.api_key and OpenAI is not None:
             try:
                 self.client = OpenAI(api_key=self.api_key)
-                log_stream("✅ AI Vision Document Intelligence Engine initialized!")
+                log_stream("[OK] AI Vision Document Intelligence Engine initialized")
             except Exception as e:
-                log_stream(f"⚠️ Vision Engine Client Init Note: {e}")
+                log_stream(f"[NOTE] Vision Engine Client Init Note: {e}")
 
     def extract_document(self, file_path: str, filename: str) -> Dict[str, Any]:
-        log_stream(f"⚡ [AI VISION ENGINE] Opening uploaded file: {filename}")
+        log_stream(f"[INFO] [AI VISION ENGINE] Opening uploaded file: {filename}")
         
         if not os.path.exists(file_path):
-            log_stream(f"⚠️ File path not found: {file_path}")
+            log_stream(f"[NOTE] File path not found: {file_path}")
             return {"error": "File not found", "file_name": filename}
 
         with open(file_path, "rb") as img_f:
@@ -53,7 +59,7 @@ class OpenAiVisionEngine:
 
         image_url = f"data:{mime_type};base64,{base64_str}"
 
-        log_stream("⚡ [AI VISION ENGINE] Sending document image pixels to Neural Vision API...")
+        log_stream("[INFO] [AI VISION ENGINE] Sending document image pixels to Neural Vision API...")
         
         prompt_text = (
             "You are an expert Document Intelligence AI for motor insurance claims. "
@@ -77,6 +83,17 @@ class OpenAiVisionEngine:
             "}"
         )
 
+        if not self.client:
+            log_stream("[NOTE] OpenAI client not configured, returning empty extraction.")
+            return {
+                "file_name": filename,
+                "engine": "AI Vision Document Engine v1.0",
+                "status": "SKIPPED",
+                "extracted_json": {},
+                "raw_text_content": "",
+                "extracted_fields": {}
+            }
+
         try:
             start_t = time.time()
             response = self.client.chat.completions.create(
@@ -94,16 +111,16 @@ class OpenAiVisionEngine:
                 temperature=0.1
             )
             elapsed = time.time() - start_t
-            log_stream(f"✅ [AI VISION] Vision response received in {elapsed:.2f}s!")
+            log_stream(f"[OK] [AI VISION] Vision response received in {elapsed:.2f}s")
 
             content_raw = response.choices[0].message.content
             extracted_data = json.loads(content_raw)
 
             lines = extracted_data.get("extracted_text_lines", [])
             log_stream("-" * 80)
-            log_stream(f"🔍 [REAL NEURAL EXTRACTION] DETECTED {len(lines)} LINES FROM YOUR FILE:")
+            log_stream(f"[INFO] DETECTED {len(lines)} LINES FROM YOUR FILE:")
             for idx, line in enumerate(lines, 1):
-                log_stream(f'   [LINE {idx:02d}/{len(lines):02d}] ➔ "{line}"')
+                log_stream(f'   [LINE {idx:02d}/{len(lines):02d}] -> "{line}"')
             log_stream("-" * 80)
 
             result_payload = {
@@ -119,11 +136,11 @@ class OpenAiVisionEngine:
             with open(json_path, "w") as f:
                 json.dump(result_payload, f, indent=2)
 
-            log_stream(f"💾 Saved real Vision extracted JSON to: app/db/extracted_json/{filename}_extracted.json")
+            log_stream(f"[OK] Saved real Vision extracted JSON to: app/db/extracted_json/{filename}_extracted.json")
             return result_payload
 
         except Exception as e:
-            log_stream(f"❌ Vision API Error: {e}")
+            log_stream(f"[NOTE] Vision API Error: {e}")
             return {
                 "file_name": filename,
                 "engine": "AI Vision Document Engine v1.0",
