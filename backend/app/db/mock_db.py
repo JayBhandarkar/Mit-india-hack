@@ -236,15 +236,18 @@ class MockDatabase:
 
     def update_status(self, claim_id: str, new_status: str) -> Optional[ClaimItem]:
         self.invalidate_cache()
-        if claim_id in self._claims_map:
-            self._claims_map[claim_id].status = new_status
-            return self._claims_map[claim_id]
-        
-        supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id)
-        if supa_rec:
-            supa_rec["status"] = new_status
-            return self.get_by_id(claim_id)
-        return None
+        canonical_id = claim_id.split("#DOC#")[0].split("#EST#")[0].strip()
+
+        claim = self.get_by_id(canonical_id)
+        if claim:
+            claim.status = new_status
+            self._claims_map[canonical_id] = claim
+            self._claims_map[claim_id] = claim
+            if claim.claim_number:
+                self._claims_map[claim.claim_number] = claim
+
+        supabase_cloud_db.update_claim_status(canonical_id, new_status)
+        return claim or (self._claims_map.get(canonical_id) or self._claims_map.get(claim_id))
 
     def update_repair_estimate(self, claim_id: str, repair_estimate: Dict[str, Any]) -> Optional[ClaimItem]:
         """Update repair estimate for a claim and persist 100% natively in Supabase"""

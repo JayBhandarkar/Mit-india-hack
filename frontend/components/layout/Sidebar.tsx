@@ -19,7 +19,7 @@ export default function Sidebar() {
   const { user } = useAuth();
 
   return (
-    <aside className="w-56 bg-white border-r border-slate-200/80 min-h-[calc(100vh-51px)] p-3 hidden md:flex md:flex-col justify-between select-none">
+    <aside className="w-56 shrink-0 bg-white border-r border-slate-200/80 h-full p-3 hidden md:flex md:flex-col justify-between select-none overflow-y-auto">
       <div className="space-y-1">
         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1.5 block font-sans">
           Navigation

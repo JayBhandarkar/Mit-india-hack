@@ -92,8 +92,7 @@ function CostEstimationContent() {
       }
 
       setSuccessMessage(
-        `AI segmented ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage zone(s). ` +
-        `Estimated cost: ${result.report?.combined_cost_summary?.total_estimated_cost_inr?.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) || 'Calculated'}`
+        `AI segmented ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage zone(s).`
       );
 
       setDamagePhotos([]);
@@ -150,9 +149,9 @@ function CostEstimationContent() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Select Active Claim */}
-          <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Left Column: Pinned Sticky Sidebar to Select Active Claim */}
+          <div className="space-y-4 lg:sticky lg:top-0 lg:self-start">
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
               <div className="flex items-center justify-between mb-3 px-1">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-sans">
@@ -163,7 +162,7 @@ function CostEstimationContent() {
                 </span>
               </div>
 
-              <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[calc(100vh-250px)] overflow-y-auto pr-1">
                 {claims.map((c) => {
                   const isSelected = selectedClaimId === c.id;
                   return (
@@ -194,7 +193,7 @@ function CostEstimationContent() {
             </div>
           </div>
 
-          {/* Right Column: Damage Photos & Estimation Card */}
+          {/* Right Column: Damage Photos & Estimation Card (Scrolls Independently) */}
           <div className="lg:col-span-2 space-y-5">
             {selectedClaim && (
               <>
@@ -295,7 +294,7 @@ function CostEstimationContent() {
                             ) : (
                               <>
                                 <Calculator className="w-3.5 h-3.5" />
-                                <span>Run Damage Cost Estimation</span>
+                                <span>Run Damage Segmentation</span>
                               </>
                             )}
                           </button>

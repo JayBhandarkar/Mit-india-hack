@@ -241,5 +241,9 @@ def update_claim_decision(claim_id: str, payload: ClaimDecisionRequest):
         "REVIEW": "UNDER_INVESTIGATION",
         "SIU_INVESTIGATION": "SIU_ESCALATED"
     }
-    claim.status = status_map.get(payload.action, claim.status)
+    new_status = status_map.get(payload.action, payload.action)
+    updated = claim_db.update_status(claim_id, new_status)
+    if updated:
+        return updated
+    claim.status = new_status
     return claim
