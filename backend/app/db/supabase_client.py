@@ -7,7 +7,7 @@ from typing import List, Optional, Dict, Any
 from dotenv import load_dotenv
 from supabase import create_client, Client
 
-load_dotenv("/Users/samarth/PROJECTS/mit-india/backend/.env")
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
