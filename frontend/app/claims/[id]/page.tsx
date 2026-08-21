@@ -46,8 +46,8 @@ export default function ClaimDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px] text-slate-500 text-xs font-semibold">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-indigo-600" />
+      <div className="flex items-center justify-center min-h-[400px] text-slate-400 text-xs font-semibold">
+        <RefreshCw className="w-4 h-4 animate-spin mr-2 text-slate-600" />
         <span>Loading Claim Details...</span>
       </div>
     );
@@ -55,26 +55,26 @@ export default function ClaimDetailPage() {
 
   if (!claim) {
     return (
-      <div className="max-w-md mx-auto my-16 bg-white p-8 rounded-xl border border-slate-200 text-center space-y-4 shadow-xs">
-        <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center mx-auto text-amber-600">
-          <AlertCircle className="w-6 h-6" />
+      <div className="max-w-md mx-auto my-16 bg-white p-8 rounded-2xl border border-slate-200/80 text-center space-y-4 shadow-2xs">
+        <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
+          <AlertCircle className="w-5 h-5" />
         </div>
         <div>
-          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">Claim Not Found</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            No claim matching reference ID <strong className="text-slate-800">{claimId}</strong> was found in the active registry.
+          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide font-display">Claim Not Found</h2>
+          <p className="text-xs text-slate-400 mt-1 font-sans">
+            No claim matching reference ID <strong className="text-slate-800 font-mono">{claimId}</strong> was found in the active registry.
           </p>
         </div>
         <div className="flex items-center justify-center gap-3 pt-2">
           <Link
             href="/claims"
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg transition-colors"
+            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors"
           >
             Claims Queue
           </Link>
           <Link
             href="/submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-2xs transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
             <span>Submit Claim</span>
@@ -92,17 +92,17 @@ export default function ClaimDetailPage() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
         <div>
-          <Link href="/claims" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-2 transition-colors">
-            <ArrowLeft className="w-4 h-4" />
+          <Link href="/claims" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 hover:text-slate-900 mb-2 transition-colors">
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Claims Queue</span>
           </Link>
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight font-display">
               CLAIM #{claim.claim_number}
             </h1>
-            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusConfig.badgeStyle}`}>
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusConfig.badgeStyle}`}>
               {statusConfig.label}
             </span>
           </div>
@@ -113,12 +113,12 @@ export default function ClaimDetailPage() {
             type="button"
             onClick={handleDownloadReport}
             disabled={downloading}
-            className="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/80 text-xs font-semibold px-4 py-2 rounded-xl shadow-2xs transition-all cursor-pointer"
           >
             {downloading ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-600" />
             ) : (
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 text-slate-500" />
             )}
             <span>DOWNLOAD REPORT</span>
           </button>
@@ -126,23 +126,23 @@ export default function ClaimDetailPage() {
       </div>
 
       {/* Claimant Metadata Strip */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-medium">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs shadow-2xs">
         <div>
-          <span className="text-[10px] font-bold text-slate-400 block uppercase">Claimant</span>
-          <span className="font-bold text-slate-900 block mt-0.5">{claim.claimant_name}</span>
+          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-widest font-sans">Claimant</span>
+          <span className="font-bold text-slate-900 text-sm block mt-0.5 font-display">{claim.claimant_name}</span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 block uppercase">Vehicle</span>
-          <span className="font-bold text-slate-900 block mt-0.5">{claim.vehicle_no}</span>
-          <span className="text-[11px] text-slate-400 block">{claim.vehicle_model}</span>
+          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-widest font-sans">Vehicle</span>
+          <span className="font-mono font-bold text-slate-900 text-sm block mt-0.5">{claim.vehicle_no}</span>
+          <span className="text-[11px] text-slate-400 block font-sans">{claim.vehicle_model}</span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 block uppercase">Policy</span>
-          <span className="font-bold text-slate-900 block mt-0.5">{claim.policy_no}</span>
+          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-widest font-sans">Policy</span>
+          <span className="font-mono font-bold text-slate-900 text-sm block mt-0.5">{claim.policy_no}</span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 block uppercase">Accident Date</span>
-          <span className="font-bold text-slate-900 block mt-0.5">{claim.incident_date}</span>
+          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-widest font-sans">Accident Date</span>
+          <span className="font-mono font-semibold text-slate-800 text-sm block mt-0.5">{claim.incident_date}</span>
         </div>
       </div>
 

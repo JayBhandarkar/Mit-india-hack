@@ -5,7 +5,7 @@ import ClaimsTable from '@/components/dashboard/ClaimsTable';
 import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims } from '@/lib/api';
 import { useAuth } from '@/lib/context/AuthContext';
-import { FileText, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 export default function ClaimsQueuePage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -21,22 +21,19 @@ export default function ClaimsQueuePage() {
   }, [user, authLoading]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-3.5">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <FileText className="w-5 h-5 text-indigo-600" />
-            <span>Motor Claims Queue</span>
-          </h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Active motor claims requiring review, document cross-checks, or decision actions
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="border-b border-slate-200/80 pb-4">
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight font-display">
+          Motor Claims Queue
+        </h1>
+        <p className="text-xs text-slate-400 font-normal mt-0.5">
+          Active motor claims requiring review, document cross-checks, or decision actions
+        </p>
       </div>
 
       {loading ? (
-        <div className="p-10 bg-white rounded-xl border border-slate-200 text-center text-slate-400 text-xs font-semibold flex items-center justify-center gap-2">
-          <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" />
+        <div className="p-12 bg-white rounded-2xl border border-slate-200/80 text-center text-slate-400 text-xs font-semibold flex items-center justify-center gap-2.5 shadow-2xs">
+          <RefreshCw className="w-4 h-4 animate-spin text-slate-600" />
           <span>Loading claims queue...</span>
         </div>
       ) : (

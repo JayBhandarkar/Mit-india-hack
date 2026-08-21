@@ -21,48 +21,48 @@ export default function RegisterPage() {
       setErrorMsg('Please fill in all fields.');
       return;
     }
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
     setErrorMsg('');
     setIsSubmitting(true);
 
     try {
-      await register({
-        name,
-        email,
-        password
-      });
+      await register(email, password, name);
       window.location.href = '/';
     } catch (err: any) {
-      setErrorMsg(err.message || 'Registration failed. Please try again.');
+      setErrorMsg(err.message || 'Failed to register account.');
       setIsSubmitting(false);
     }
   };
 
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
-      {/* App Logo & Name on Top of the Box */}
+      {/* App Logo & Name */}
       <div className="text-center mb-6">
         <Link href="/" className="inline-flex items-center gap-2.5 mb-1.5">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-white font-bold text-sm shadow-2xs">
             CP
           </div>
-          <span className="font-extrabold text-2xl text-slate-900 tracking-tight">
+          <span className="font-bold text-xl text-slate-900 tracking-tight font-display">
             ClaimPilot AI
           </span>
         </Link>
-        <p className="text-xs text-slate-500 font-medium">
-          Motor Insurance Claims & Investigation
+        <p className="text-xs text-slate-400 font-normal">
+          Enterprise Claims Operations Console
         </p>
       </div>
 
       {/* Centered Box */}
-      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200/80 p-7 shadow-sm">
+      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 p-7 shadow-2xs">
         <div className="mb-5">
-          <h1 className="text-lg font-bold text-slate-900">Create Account</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Enter your details to register</p>
+          <h1 className="text-base font-bold text-slate-900 font-display">Create Account</h1>
+          <p className="text-xs text-slate-400 mt-0.5 font-normal">Register as an insurance claims officer</p>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
             <Lock className="w-4 h-4 text-rose-500 shrink-0" />
             <span>{errorMsg}</span>
           </div>
@@ -70,37 +70,37 @@ export default function RegisterPage() {
 
         <form onSubmit={handleRegister} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1 font-sans">
               Full Name
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Rajesh Sharma"
-              className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-indigo-600 transition-colors"
+              placeholder="e.g. Priya Nair"
+              className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-400 focus:ring-1 focus:ring-slate-400 transition-all font-sans"
               required
               disabled={isSubmitting}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Email
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1 font-sans">
+              Email Address
             </label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-indigo-600 transition-colors"
+              placeholder="name@company.com"
+              className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-400 focus:ring-1 focus:ring-slate-400 transition-all font-sans"
               required
               disabled={isSubmitting}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1 font-sans">
               Password
             </label>
             <div className="relative">
@@ -109,7 +109,7 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full pl-3.5 pr-10 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-indigo-600 transition-colors"
+                className="w-full pl-3.5 pr-10 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-400 focus:ring-1 focus:ring-slate-400 transition-all font-sans"
                 required
                 disabled={isSubmitting}
               />
@@ -131,22 +131,22 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-1"
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-2xs transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 mt-1"
           >
             {isSubmitting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Redirecting...</span>
+                <span>Creating Account...</span>
               </>
             ) : (
-              <span>Sign Up</span>
+              <span>Register Account</span>
             )}
           </button>
         </form>
 
-        <div className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-500">
+        <div className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-400 font-normal">
           Already have an account?{' '}
-          <Link href="/login" className="font-bold text-indigo-600 hover:text-indigo-700">
+          <Link href="/login" className="font-semibold text-slate-900 hover:underline">
             Sign In
           </Link>
         </div>

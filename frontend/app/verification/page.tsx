@@ -6,16 +6,13 @@ import { fetchAllClaims, fetchClaimById, fetchClaimOcrJson } from '@/lib/api';
 import { ClaimItem } from '@/types/claim';
 import OcrJsonViewer from '@/components/claims/OcrJsonViewer';
 import { 
-  Upload, 
   RefreshCw, 
   FileText, 
-  X,
-  Sparkles,
-  Eye,
-  CheckCircle2,
-  Inbox,
-  Plus
+  CheckCircle2, 
+  Inbox, 
+  Plus 
 } from 'lucide-react';
+import { useAuth } from '@/lib/context/AuthContext';
 
 interface ClaimDocItem {
   id: string;
@@ -40,8 +37,6 @@ export default function DocumentVerificationPage() {
   );
 }
 
-import { useAuth } from '@/lib/context/AuthContext';
-
 function DocumentVerificationContent() {
   const { user, isLoading: authLoading, requireAuth } = useAuth();
   const searchParams = useSearchParams();
@@ -51,7 +46,6 @@ function DocumentVerificationContent() {
   const [selectedClaimId, setSelectedClaimId] = useState<string>('');
   const [selectedClaim, setSelectedClaim] = useState<ClaimItem | null>(null);
   
-  // Dynamic Uploaded Documents List for Selected Claim
   const [uploadedDocs, setUploadedDocs] = useState<ClaimDocItem[]>([]);
   const [selectedDocFilename, setSelectedDocFilename] = useState<string>('');
 
@@ -60,7 +54,6 @@ function DocumentVerificationContent() {
   const [extracting, setExtracting] = useState(false);
   const [activeUploadSlot, setActiveUploadSlot] = useState<string>('');
 
-  // Permanent Client-side Cache to store uploaded docs by claim_id across card switches & reloads
   const docCacheRef = useRef<Map<string, { docs: ClaimDocItem[]; bundle: any }>>(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -110,11 +103,9 @@ function DocumentVerificationContent() {
       sessionStorage.setItem('active_claim_id', selectedClaimId);
     }
 
-    // Sync fallback claim
     const fallbackClaim = claims.find(c => c.id === selectedClaimId || c.claim_number === selectedClaimId) || claims[0] || null;
     setSelectedClaim(fallbackClaim);
 
-    // 1. Restore from localStorage if available (survives F5 browser refresh)
     let localDocs: ClaimDocItem[] = [];
     let localBundle: any = null;
     if (typeof window !== 'undefined') {
@@ -163,7 +154,6 @@ function DocumentVerificationContent() {
         docs = [{ id: 'doc_1', filename: ocrData.file_name, extracted_json: ocrData }];
       }
 
-      // Merge with localStorage docs
       if (localDocs.length > docs.length) {
         docs = localDocs;
       }
@@ -186,7 +176,6 @@ function DocumentVerificationContent() {
 
       setOcrBundle(bundleToSet);
 
-      // Save to client cache & localStorage
       if (uniqueDocs.length > 0 || bundleToSet) {
         const cacheObj = { docs: uniqueDocs, bundle: bundleToSet };
         docCacheRef.current.set(selectedClaimId, cacheObj);
@@ -201,7 +190,6 @@ function DocumentVerificationContent() {
     });
   }, [selectedClaimId]);
 
-  // Switch selected claim and persist to sessionStorage
   const handleSelectClaim = (claimId: string) => {
     setSelectedClaimId(claimId);
     if (typeof window !== 'undefined') {
@@ -209,7 +197,6 @@ function DocumentVerificationContent() {
     }
   };
 
-  // Update displayed OCR bundle whenever selected document filename changes
   const handleSelectDocumentCard = (doc: ClaimDocItem) => {
     const fn = doc.filename || (doc as any).file_name || 'document.jpg';
     setSelectedDocFilename(fn);
@@ -227,7 +214,6 @@ function DocumentVerificationContent() {
     }
   };
 
-  // Trigger file picker for specific document slot
   const triggerUploadForSlot = (slotId: string) => {
     if (!user) {
       requireAuth(() => {});
@@ -244,7 +230,6 @@ function DocumentVerificationContent() {
     }
   };
 
-  // Handle direct file selection & automatic upload for slot
   const handleSlotFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!user) {
       requireAuth(() => {});
@@ -255,7 +240,6 @@ function DocumentVerificationContent() {
     const file = e.target.files[0];
     const category = activeUploadSlot || 'general';
 
-    // Duplicate check
     const isDup = uploadedDocs.some(d => (d.filename || (d as any).file_name || '').toLowerCase() === file.name.toLowerCase());
     if (isDup) {
       alert(`File '${file.name}' has already been uploaded for this claim.`);
@@ -291,7 +275,6 @@ function DocumentVerificationContent() {
       setUploadedDocs(updatedDocsList);
       setSelectedDocFilename(file.name);
 
-      // Save to client cache & localStorage
       const cacheObj = { docs: updatedDocsList, bundle: jsonPayload };
       docCacheRef.current.set(selectedClaimId, cacheObj);
       if (typeof window !== 'undefined') {
@@ -302,20 +285,18 @@ function DocumentVerificationContent() {
 
       loadClaimsData();
     } catch (err) {
-      console.error('Error connecting to FastAPI Vision server:', err);
-      alert('Could not connect to FastAPI backend server on http://localhost:8000.');
+      console.error('Error connecting to Vision server:', err);
+      alert('Could not connect to backend server on http://localhost:8000.');
     } finally {
       setExtracting(false);
       setActiveUploadSlot('');
     }
   };
 
-  // Deduplicate uploaded docs for rendering
   const uniqueUploadedDocs = Array.from(
     new Map(uploadedDocs.map(d => [d.filename || (d as any).file_name, d])).values()
   );
 
-  // Check if document slot is submitted
   const isDocSlotSubmitted = (slotId: string) => {
     return uniqueUploadedDocs.some(d => {
       const docCat = d.doc_type || (d as any).document_type || '';
@@ -331,8 +312,7 @@ function DocumentVerificationContent() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Hidden File Input Triggered by Per-Document Upload Buttons */}
+    <div className="space-y-6">
       <input
         type="file"
         ref={fileInputRef}
@@ -341,33 +321,29 @@ function DocumentVerificationContent() {
         className="hidden"
       />
 
-      {/* Clean Header */}
-      <div className="border-b border-slate-200/80 pb-3 flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-indigo-600" />
-            <span>Document Verification & Field Extractor Matrix</span>
-          </h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Select a claim record below to view uploaded document files and AI Vision extractions
-          </p>
-        </div>
+      {/* Header */}
+      <div className="border-b border-slate-200/80 pb-4">
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight font-display">
+          Document Verification &amp; OCR Workspace
+        </h1>
+        <p className="text-xs text-slate-400 font-normal mt-0.5">
+          Cross-document key parameter verification and automatic inconsistency detection
+        </p>
       </div>
 
       {loading && claims.length === 0 ? (
-        <div className="flex items-center justify-center min-h-[300px] text-slate-500 text-xs font-semibold">
-          <RefreshCw className="w-4 h-4 animate-spin mr-2 text-indigo-600" />
-          <span>Loading Claims Records from Database...</span>
+        <div className="flex items-center justify-center min-h-[300px] text-slate-400 text-xs font-semibold">
+          <RefreshCw className="w-4 h-4 animate-spin mr-2 text-slate-600" />
+          <span>Loading Claim Records...</span>
         </div>
       ) : (
         <div className="space-y-5">
-          {/* TOP TOOLBAR: REAL DB CLAIMS HORIZONTAL STRIP */}
-          <div className="bg-[#F4F4F6] border border-slate-200/80 p-3 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-2xs">
-            {/* Horizontal Scrollable Real Claims Cards */}
+          {/* Top Horizontal Claims Strip */}
+          <div className="bg-white border border-slate-200/80 p-3 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-thin py-0.5 px-1 flex-1">
               {claims.length === 0 ? (
-                <div className="text-xs text-slate-500 font-medium px-3 py-1">
-                  No claims registered in database. Register a claim to begin.
+                <div className="text-xs text-slate-400 font-normal px-3 py-1 font-sans">
+                  No claims registered in registry. Submit a claim to begin.
                 </div>
               ) : (
                 claims.map((c) => {
@@ -378,23 +354,19 @@ function DocumentVerificationContent() {
                       onClick={() => handleSelectClaim(c.claim_number || c.id)}
                       className={'flex flex-col gap-1 p-3 rounded-xl border text-left min-w-[210px] max-w-[240px] shrink-0 transition-all cursor-pointer shadow-2xs ' + (
                         isSelected
-                          ? 'bg-white border-indigo-600 ring-2 ring-indigo-500/20'
-                          : 'bg-white/80 border-slate-200 hover:bg-white hover:border-slate-300'
+                          ? 'bg-slate-100 border-slate-400 ring-1 ring-slate-400/20'
+                          : 'bg-white hover:bg-slate-50 border-slate-200/80'
                       )}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 truncate">
-                          <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span className="text-xs font-bold text-slate-900 truncate">
-                            {c.claim_number ? c.claim_number.split('#DOC#')[0] : ''}
-                          </span>
-                        </div>
+                        <span className="font-mono text-xs font-bold text-slate-900 truncate">
+                          {c.claim_number ? c.claim_number.split('#DOC#')[0] : ''}
+                        </span>
                         {isSelected && (
-                          <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0"></span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-800 shrink-0"></span>
                         )}
                       </div>
-
-                      <div className="text-[11px] text-slate-600 font-semibold truncate mt-0.5">
+                      <div className="text-[11px] text-slate-800 font-semibold truncate font-display">
                         {c.claimant_name}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono truncate">
@@ -406,39 +378,45 @@ function DocumentVerificationContent() {
               )}
             </div>
 
-            {/* Counter Badge */}
             {claims.length > 0 && (
-              <div className="shrink-0 px-3 py-1 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 font-mono self-end sm:self-auto shadow-2xs">
+              <div className="shrink-0 px-3 py-1 bg-slate-50 border border-slate-200/80 rounded-xl text-xs font-semibold text-slate-600 font-mono self-end sm:self-auto shadow-2xs">
                 Claim {claims.findIndex(c => c.id === selectedClaimId || c.claim_number === selectedClaimId) + 1} of {claims.length}
               </div>
             )}
           </div>
 
-          {/* WORKSPACE FOR SELECTED CLAIM RECORD */}
+          {/* Selected Claim Workspace */}
           {!selectedClaim ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 shadow-xs">
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-3 shadow-2xs">
               <Inbox className="w-8 h-8 mx-auto text-slate-300" />
-              <h3 className="text-sm font-bold text-slate-900">No Claim Selected</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Select a claim card from the top row to upload documents and extract structured fields.
+              <h3 className="text-sm font-bold text-slate-900 font-display">No Claim Selected</h3>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                Select a claim card above to upload documents and inspect extraction parameters.
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-6">
-              {/* Selected Claim Banner */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">{selectedClaim.claim_number ? selectedClaim.claim_number.split('#DOC#')[0] : ''}</h2>
-                  <p className="text-xs text-slate-500 font-medium mt-1">
-                    Policyholder: <strong>{selectedClaim.claimant_name}</strong> • Reg No: <strong>{selectedClaim.vehicle_no}</strong> • Policy No: <strong>{selectedClaim.policy_no}</strong>
-                  </p>
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-6">
+              {/* Selected Claim Dossier Summary */}
+              <div className="border-b border-slate-100 pb-4">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-sans block">
+                  Active Document Dossier
+                </span>
+                <h2 className="text-sm font-bold text-slate-900 font-mono mt-0.5">
+                  {selectedClaim.claim_number ? selectedClaim.claim_number.split('#DOC#')[0] : ''}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1 font-sans">
+                  <span>Policyholder: <strong className="text-slate-900 font-display">{selectedClaim.claimant_name}</strong></span>
+                  <span className="text-slate-300">·</span>
+                  <span>Vehicle: <strong className="text-slate-900 font-mono">{selectedClaim.vehicle_no}</strong></span>
+                  <span className="text-slate-300">·</span>
+                  <span>Policy: <strong className="text-slate-900 font-mono">{selectedClaim.policy_no}</strong></span>
                 </div>
               </div>
 
-              {/* REQUIRED DOCUMENT VERIFICATION STATUS CHECKLIST WITH DIRECT UPLOAD BUTTONS */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                  REQUIRED DOCUMENT VERIFICATION STATUS
+              {/* 4 Document Verification Checklist */}
+              <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-3">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block font-sans">
+                  Required Document Verification Checklist
                 </span>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -449,30 +427,30 @@ function DocumentVerificationContent() {
                     return (
                       <div
                         key={slot.id}
-                        className="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between shadow-2xs"
+                        className="p-3.5 rounded-xl border border-slate-200/80 bg-white flex items-center justify-between shadow-2xs"
                       >
-                        <span className="text-xs font-bold text-slate-900">{slot.label}</span>
+                        <span className="text-xs font-semibold text-slate-900 font-sans">{slot.label}</span>
                         
                         {isSubmitted ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-md font-mono">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                            <span>SUBMITTED</span>
+                            <span>VERIFIED</span>
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => triggerUploadForSlot(slot.id)}
                             disabled={extracting}
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 px-2.5 py-1 rounded-lg transition-all cursor-pointer shadow-2xs"
                           >
                             {isUploadingThisSlot ? (
                               <>
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                <span>Uploading...</span>
+                                <RefreshCw className="w-3 h-3 animate-spin" />
+                                <span>Scanning...</span>
                               </>
                             ) : (
                               <>
-                                <Plus className="w-3.5 h-3.5" />
+                                <Plus className="w-3 h-3" />
                                 <span>Upload</span>
                               </>
                             )}
@@ -484,15 +462,13 @@ function DocumentVerificationContent() {
                 </div>
               </div>
 
-              {/* UPLOADED DOCUMENTS LIST FOR SELECTED CLAIM */}
+              {/* Uploaded Documents List */}
               {uniqueUploadedDocs.length > 0 && (
                 <div className="space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                    <FileText className="w-4 h-4 text-indigo-600" />
-                    <span>Uploaded Documents ({uniqueUploadedDocs.length})</span>
-                  </h3>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block font-sans">
+                    Uploaded Document Scans ({uniqueUploadedDocs.length})
+                  </span>
 
-                  {/* Clean Single Grid of Unique Uploaded Document Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {uniqueUploadedDocs.map((doc, idx) => {
                       const docFn = doc.filename || (doc as any).file_name || 'document.jpg';
@@ -501,17 +477,17 @@ function DocumentVerificationContent() {
                         <div
                           key={doc.id || idx}
                           onClick={() => handleSelectDocumentCard(doc)}
-                          className={'p-3.5 rounded-xl border text-left cursor-pointer transition-all space-y-1.5 ' + (
+                          className={'p-3.5 rounded-xl border text-left cursor-pointer transition-all space-y-1 ' + (
                             isSelectedDoc
-                              ? 'border-indigo-600 bg-white ring-2 ring-indigo-500/20 shadow-xs'
-                              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                              ? 'border-slate-400 bg-slate-50 ring-1 ring-slate-400/30 shadow-2xs'
+                              : 'border-slate-200/80 bg-white hover:border-slate-300'
                           )}
                         >
                           <div className="flex items-center gap-2 truncate">
-                            <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
-                            <span className="text-xs font-bold text-slate-900 truncate">{docFn}</span>
+                            <FileText className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                            <span className="text-xs font-semibold text-slate-900 truncate font-sans">{docFn}</span>
                           </div>
-                          <span className="text-[11px] text-slate-500 font-mono block truncate">
+                          <span className="text-[10px] text-slate-400 font-mono block truncate">
                             {doc.uploaded_at || 'Stored in Supabase Cloud DB'}
                           </span>
                         </div>
@@ -521,9 +497,9 @@ function DocumentVerificationContent() {
                 </div>
               )}
 
-              {/* REAL EXTRACTED FIELDS CARDS */}
+              {/* Structured Extracted Parameters Card */}
               {ocrBundle && (
-                <div className="pt-4 border-t border-slate-100">
+                <div className="pt-2">
                   <OcrJsonViewer ocrBundle={ocrBundle} />
                 </div>
               )}

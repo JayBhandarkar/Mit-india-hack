@@ -50,7 +50,7 @@ export default function VisionDamageCard({ estimate, vehicleModel, imageUrl, ima
                 {/* Caption overlay */}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 to-transparent flex flex-col justify-end p-3 text-white">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
-                    <Camera className="w-3.5 h-3.5 text-indigo-400" />
+                    <Camera className="w-3.5 h-3.5 text-slate-500" />
                     <span className="truncate">{activeImageName}</span>
                   </div>
                   <span className="text-[10px] text-slate-400">YOLOv11 neural vision verified</span>
@@ -120,7 +120,7 @@ export default function VisionDamageCard({ estimate, vehicleModel, imageUrl, ima
                 className="border border-slate-200 rounded-lg p-3 bg-slate-50/40 text-xs font-mono space-y-1"
               >
                 <div className="flex items-center gap-2 mb-1.5">
-                  <Wrench className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <Wrench className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                   <span className="font-bold text-slate-800 not-italic font-sans">
                     Damage #{idx + 1}: {part.part_name}
                   </span>

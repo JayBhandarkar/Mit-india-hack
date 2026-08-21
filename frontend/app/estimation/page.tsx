@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ClaimItem } from '@/types/claim';
 import { fetchAllClaims, fetchClaimById, analyzeDamageImages } from '@/lib/api';
 import VisionDamageCard from '@/components/claims/VisionDamageCard';
-import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, FileText, PlusCircle, Wrench } from 'lucide-react';
+import { Calculator, Camera, CheckCircle2, RefreshCw, X, FileText, PlusCircle } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
 
 function CostEstimationContent() {
@@ -48,7 +48,6 @@ function CostEstimationContent() {
         if (data) {
           setSelectedClaim(data);
         } else {
-          console.warn(`Claim ${selectedClaimId} not found, clearing selection`);
           setSelectedClaim(null);
         }
       })
@@ -84,25 +83,21 @@ function CostEstimationContent() {
     setSuccessMessage(null);
 
     try {
-      // Call real YOLOv11 damage detection API
       const result = await analyzeDamageImages(selectedClaimId, damagePhotos);
 
-      // Store the first uploaded image for display
       if (damagePhotos.length > 0) {
         if (lastImageUrl) URL.revokeObjectURL(lastImageUrl);
         setLastImageUrl(URL.createObjectURL(damagePhotos[0]));
         setLastImageName(damagePhotos[0].name);
       }
 
-      // Success!
       setSuccessMessage(
-        `AI analyzed ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage(s). ` +
+        `AI segmented ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage zone(s). ` +
         `Estimated cost: ${result.report?.combined_cost_summary?.total_estimated_cost_inr?.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) || 'Calculated'}`
       );
 
       setDamagePhotos([]);
 
-      // Refresh claim data to show updated repair estimate
       setTimeout(() => {
         if (selectedClaimId) {
           fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
@@ -118,8 +113,8 @@ function CostEstimationContent() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px] text-slate-500 text-xs font-semibold">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-indigo-600" />
+      <div className="flex items-center justify-center min-h-[400px] text-slate-400 text-xs font-semibold">
+        <RefreshCw className="w-4 h-4 animate-spin mr-2 text-slate-600" />
         <span>Loading Claims for Cost Estimation...</span>
       </div>
     );
@@ -128,30 +123,27 @@ function CostEstimationContent() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header */}
-      <div className="border-b border-slate-200 pb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-indigo-600" />
-            <span>Vehicle Damage & Cost Estimation</span>
-          </h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Automated collision parts segmentation and instant localized repair cost breakdown
-          </p>
-        </div>
+      <div className="border-b border-slate-200/80 pb-4">
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight font-display">
+          Vehicle Damage &amp; Cost Estimation
+        </h1>
+        <p className="text-xs text-slate-400 font-normal mt-0.5">
+          Automated collision parts segmentation and instant localized repair cost breakdown
+        </p>
       </div>
 
       {claims.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-            <FileText className="w-6 h-6" />
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-3 shadow-2xs">
+          <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
+            <FileText className="w-5 h-5" />
           </div>
-          <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider">No Claims Available</h2>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Submit a motor insurance claim before running automated AI damage & cost estimation.
+          <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider font-display">No Claims Available</h2>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+            Submit a motor insurance claim before running automated damage &amp; cost estimation.
           </p>
           <Link
             href="/submit"
-            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-2xs transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
             <span>Submit New Claim</span>
@@ -161,13 +153,17 @@ function CostEstimationContent() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Select Active Claim */}
           <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center justify-between">
-                <span>Select Claim</span>
-                <span className="text-[11px] font-semibold text-slate-400">({claims.length})</span>
-              </h2>
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+              <div className="flex items-center justify-between mb-3 px-1">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 font-sans">
+                  Select Claim
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
+                  {claims.length}
+                </span>
+              </div>
 
-              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
                 {claims.map((c) => {
                   const isSelected = selectedClaimId === c.id;
                   return (
@@ -178,17 +174,17 @@ function CostEstimationContent() {
                         setSelectedClaimId(c.id);
                         setSuccessMessage(null);
                       }}
-                      className={`w-full text-left p-3 rounded-lg border transition-all text-xs cursor-pointer ${isSelected
-                          ? 'bg-indigo-50/50 border-indigo-500 ring-1 ring-indigo-500/20'
-                          : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
+                      className={`w-full text-left p-3.5 rounded-xl border transition-all text-xs cursor-pointer ${isSelected
+                          ? 'bg-slate-100 border-slate-400 shadow-2xs ring-1 ring-slate-400/20'
+                          : 'bg-white hover:bg-slate-50 border-slate-200/80'
                         }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-slate-900">{c.claim_number}</span>
-                        <span className="text-[10px] font-semibold text-slate-400">{c.incident_date}</span>
+                        <span className="font-mono font-bold text-slate-900">{c.claim_number}</span>
+                        <span className="text-[10px] font-mono text-slate-400">{c.incident_date}</span>
                       </div>
-                      <span className="font-semibold text-slate-800 block truncate">{c.claimant_name}</span>
-                      <span className="text-[11px] text-slate-500 block truncate mt-0.5">
+                      <span className="font-semibold text-slate-800 block truncate font-display">{c.claimant_name}</span>
+                      <span className="text-[11px] text-slate-400 block truncate mt-0.5 font-mono">
                         {c.vehicle_no} • {c.vehicle_model}
                       </span>
                     </button>
@@ -203,57 +199,57 @@ function CostEstimationContent() {
             {selectedClaim && (
               <>
                 {/* Active Claim Info Strip */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shadow-2xs">
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Claim</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.claim_number}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block font-sans">Claim</span>
+                    <span className="font-mono font-bold text-slate-900 block mt-0.5">{selectedClaim.claim_number}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Vehicle</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.vehicle_no}</span>
-                    <span className="text-[10px] text-slate-400 block">{selectedClaim.vehicle_model}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block font-sans">Vehicle</span>
+                    <span className="font-mono font-bold text-slate-900 block mt-0.5">{selectedClaim.vehicle_no}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">{selectedClaim.vehicle_model}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Accident Date</span>
-                    <span className="font-bold text-slate-900 block mt-0.5">{selectedClaim.incident_date}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block font-sans">Accident Date</span>
+                    <span className="font-mono font-medium text-slate-800 block mt-0.5">{selectedClaim.incident_date}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Location</span>
-                    <span className="font-bold text-slate-900 block mt-0.5 truncate">{selectedClaim.incident_location}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block font-sans">Location</span>
+                    <span className="font-medium text-slate-800 block mt-0.5 truncate font-sans">{selectedClaim.incident_location}</span>
                   </div>
                 </div>
 
                 {/* Upload Damage Photos Box */}
-                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 shadow-2xs">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <h3 className="text-xs font-bold text-slate-900 font-display">
                         Upload Accident Photos for {selectedClaim.claim_number}
-                      </h2>
-                      <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        Upload collision photos for automated AI Computer Vision damage analysis
+                      </h3>
+                      <p className="text-xs text-slate-400 font-normal mt-0.5">
+                        Upload multi-angle vehicle collision photos for neural part segmentation
                       </p>
                     </div>
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
                       {damagePhotos.length} Selected
                     </span>
                   </div>
 
                   {successMessage && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                    <div className="p-3 bg-emerald-50 border border-emerald-200/60 rounded-xl text-emerald-800 text-xs font-semibold flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>{successMessage}</span>
                     </div>
                   )}
 
                   <form onSubmit={handleRunEstimation} className="space-y-4">
-                    <label className="border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/10 rounded-xl p-6 text-center block cursor-pointer transition-all">
-                      <Camera className="w-7 h-7 mx-auto text-indigo-600 mb-2" />
-                      <span className="text-xs font-bold text-slate-800 block">
+                    <label className="border border-dashed border-slate-300 hover:border-slate-400 bg-slate-50/50 hover:bg-slate-50 rounded-2xl p-6 text-center block cursor-pointer transition-all">
+                      <Camera className="w-7 h-7 mx-auto text-slate-600 mb-2" />
+                      <span className="text-xs font-bold text-slate-900 block font-display">
                         Click to Select Accident Photos
                       </span>
-                      <span className="text-[11px] text-slate-500 block mt-0.5">
-                        Supports JPG, PNG images of frontal, side, rear collision damage
+                      <span className="text-[11px] text-slate-400 block mt-0.5">
+                        Supports JPG, PNG images of frontal, side, and rear collision damage
                       </span>
                       <input
                         type="file"
@@ -270,10 +266,10 @@ function CostEstimationContent() {
                           {damagePhotos.map((p, idx) => (
                             <div
                               key={idx}
-                              className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-800 text-xs px-3 py-1.5 rounded-lg"
+                              className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-800 text-xs px-3 py-1.5 rounded-xl shadow-2xs"
                             >
-                              <Camera className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                              <span className="font-semibold truncate max-w-[180px]">{p.name}</span>
+                              <Camera className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                              <span className="font-semibold truncate max-w-[180px] font-mono text-xs">{p.name}</span>
                               <button
                                 type="button"
                                 onClick={() => removePhoto(idx)}
@@ -289,17 +285,17 @@ function CostEstimationContent() {
                           <button
                             type="submit"
                             disabled={analyzing}
-                            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-2xs transition-all cursor-pointer"
                           >
                             {analyzing ? (
                               <>
                                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                <span>Analyzing Vehicle Damage...</span>
+                                <span>Segmenting Damage...</span>
                               </>
                             ) : (
                               <>
                                 <Calculator className="w-3.5 h-3.5" />
-                                <span>Run Vision Damage Estimation</span>
+                                <span>Run Damage Cost Estimation</span>
                               </>
                             )}
                           </button>

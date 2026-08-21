@@ -18,7 +18,7 @@ export default function OcrJsonViewer({ ocrBundle }: OcrJsonViewerProps) {
 
   // Robustly handle both Dictionary and Array formats for extracted_fields
   let fields: Record<string, any> = {};
-  
+
   if (Array.isArray(ocrBundle.extracted_fields)) {
     ocrBundle.extracted_fields.forEach((item: any) => {
       if (item && item.field_name) {

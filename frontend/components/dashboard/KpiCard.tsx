@@ -9,13 +9,23 @@ interface KpiCardProps {
 
 export default function KpiCard({ title, value, subtitle, trend }: KpiCardProps) {
   return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{title}</span>
-        {trend && <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">{trend}</span>}
+    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1.5 transition-all hover:border-slate-300">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-sans">
+          {title}
+        </span>
+        {trend && (
+          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 font-mono">
+            {trend}
+          </span>
+        )}
       </div>
-      <div className="text-xl font-bold text-slate-900 tracking-tight mb-0.5">{value}</div>
-      <p className="text-xs text-slate-500 font-medium">{subtitle}</p>
+      <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-display font-tabular">
+        {value}
+      </div>
+      <p className="text-xs text-slate-400 font-normal font-sans leading-relaxed">
+        {subtitle}
+      </p>
     </div>
   );
 }

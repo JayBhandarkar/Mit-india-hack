@@ -13,7 +13,7 @@ export const CLAIM_STATUS_MAP: Record<string, { label: string; badgeStyle: strin
   SUBMITTED: { label: 'Submitted', badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200' },
   APPROVED: { label: 'Approved', badgeStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   MORE_INFO: { label: 'Needs Info', badgeStyle: 'bg-amber-50 text-amber-700 border-amber-200' },
-  REVIEW: { label: 'Pending Review', badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  REVIEW: { label: 'Pending Review', badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200/80' },
   REJECTED: { label: 'Closed / Rejected', badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200' },
   SETTLED: { label: 'Settled', badgeStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 };
