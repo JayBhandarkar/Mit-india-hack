@@ -111,20 +111,9 @@ class SupabaseCloudDatabase:
             try:
                 res = self.client.table("claims").select("*").order("created_at", desc=True).execute()
                 if res.data:
-                    old_test_ids = [
-                        "CLM-2026-8646", "CLM-2026-661A", "CLM-2026-SUPAPURE", "CLM-2026-TESTREPLACE",
-                        "CLM-2026-7162", "CLM-2026-TESTSUPA", "CLM-2026-0BB9", "CLM-2026-E2F0",
-                        "CLM-2026-DFE5", "CLM-2026-22DF", "CLM-2026-EC40", "CLM-2026-3B37",
-                        "CLM-2026-0013", "CLM-2026-698F", "CLM-2026-85CC", "CLM-2026-9948",
-                        "CLM-2026-04A9#EST#001", "e36bb2c2-d1e5-4402-8e05-d0de5f4142d2",
-                        "3b2325b4-f175-49bd-af2b-6dbc416abef0", "bf698d53-0070-457a-8b5c-5e8e1fa31c12",
-                        "fe763f79-399c-4ccd-be85-127ac4fe6d75"
-                    ]
                     clean = [
                         d for d in res.data 
                         if d.get("claimant_name") != "Rajesh Kumar"
-                        and d.get("id") not in old_test_ids
-                        and not any(str(d.get("claim_number", "")).startswith(p) for p in old_test_ids)
                     ]
                     
                     # 1. Primary claim entries
@@ -292,9 +281,10 @@ class SupabaseCloudDatabase:
             raw_loc = claim_data.get("incident_location") or "Reported Location"
             encoded_loc = _encode_metadata_into_location(raw_loc, [], owner_email, repair_estimate=repair_est)
 
+            import random
             sanitized = {
                 "id": str(uuid.uuid4()),
-                "claim_number": claim_num if claim_num else f"CLM-2026-{uuid.uuid4().hex[:4].upper()}",
+                "claim_number": claim_num if claim_num else f"CLM-2026-{random.randint(1000, 9999)}",
                 "claimant_name": claim_data.get("claimant_name") or "Policyholder",
                 "vehicle_no": claim_data.get("vehicle_no") or "Pending Reg No",
                 "policy_no": claim_data.get("policy_no") or "Pending Policy No",
