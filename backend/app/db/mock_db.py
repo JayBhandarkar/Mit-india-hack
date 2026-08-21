@@ -268,8 +268,7 @@ class MockDatabase:
             supa_rec["incident_location"] = claim.incident_location
             supa_rec["vehicle_model"] = claim.vehicle_model
             supa_rec["status"] = claim.status
-            supa_rec["repair_estimate"] = repair_estimate
-            supabase_cloud_db.insert_claim(supa_rec)
+            supabase_cloud_db.add_repair_estimate(claim_id, repair_estimate)
 
             return claim
         return None

@@ -126,9 +126,10 @@ class SupabaseCloudDatabase:
                         and not any(str(d.get("claim_number", "")).startswith(p) for p in old_test_ids)
                     ]
                     
+                    # 1. Primary claim entries
                     for item in clean:
                         c_num = item.get("claim_number", "")
-                        if c_num and "#DOC#" not in c_num:
+                        if c_num and "#DOC#" not in c_num and "#EST#" not in c_num:
                             loc_raw = item.get("incident_location", "")
                             loc_clean, doc_list, owner_email, repair_est = _decode_metadata_from_location(loc_raw)
                             if c_num not in claims_map:
@@ -144,10 +145,11 @@ class SupabaseCloudDatabase:
                                 if owner_email and not claims_map[c_num].get("user_email"):
                                     claims_map[c_num]["user_email"] = owner_email
 
+                    # 2. Document and Estimation sub-records
                     for item in clean:
                         c_num = item.get("claim_number", "")
-                        if c_num and "#DOC#" in c_num:
-                            base_id = c_num.split("#DOC#")[0]
+                        if c_num and ("#DOC#" in c_num or "#EST#" in c_num):
+                            base_id = c_num.split("#DOC#")[0].split("#EST#")[0]
                             loc_raw = item.get("incident_location", "")
                             loc_clean, doc_list, owner_email, repair_est = _decode_metadata_from_location(loc_raw)
                             
@@ -173,7 +175,7 @@ class SupabaseCloudDatabase:
                                 if d.get("filename") not in existing_fn:
                                     claims_map[base_id]["documents"].append(d)
                             
-                            if repair_est and not claims_map[base_id].get("repair_estimate"):
+                            if repair_est:
                                 claims_map[base_id]["repair_estimate"] = repair_est
                             if owner_email and not claims_map[base_id].get("user_email"):
                                 claims_map[base_id]["user_email"] = owner_email
@@ -209,7 +211,7 @@ class SupabaseCloudDatabase:
         if not self.client or not claim_id:
             return None
         try:
-            raw_id = claim_id.split("#DOC#")[0].strip()
+            raw_id = claim_id.split("#DOC#")[0].split("#EST#")[0].strip()
             primary_record = None
             repair_estimate = None
             owner_email = None
@@ -224,8 +226,10 @@ class SupabaseCloudDatabase:
                         repair_estimate = r_est
                     if r_owner and not owner_email:
                         owner_email = r_owner
-                    if "#DOC#" not in item.get("claim_number", "") and not primary_record:
+                    if "#DOC#" not in item.get("claim_number", "") and "#EST#" not in item.get("claim_number", "") and not primary_record:
                         primary_record = item
+                if not primary_record and len(res.data) > 0:
+                    primary_record = res.data[0]
             
             # If not found, check by primary UUID id
             if not primary_record:
@@ -243,11 +247,11 @@ class SupabaseCloudDatabase:
                 return None
 
             claim_num = primary_record.get("claim_number", "")
-            base_claim_id = claim_num.split("#DOC#")[0] if claim_num else raw_id
+            base_claim_id = claim_num.split("#DOC#")[0].split("#EST#")[0] if claim_num else raw_id
 
-            # Fetch all attached document rows for this claim
+            # Fetch all attached document and estimation rows for this claim
             docs_list = []
-            doc_res = self.client.table("claims").select("*").like("claim_number", f"{base_claim_id}#DOC#%").order("created_at", desc=True).execute()
+            doc_res = self.client.table("claims").select("*").like("claim_number", f"{base_claim_id}%").order("created_at", desc=True).execute()
             if doc_res.data:
                 for doc_row in doc_res.data:
                     loc = doc_row.get("incident_location", "")
@@ -261,19 +265,9 @@ class SupabaseCloudDatabase:
                         if d.get("filename") not in existing_fn:
                             docs_list.append(d)
 
-            loc_raw = primary_record.get("incident_location", "")
-            loc_clean, base_docs, base_owner, base_est = _decode_metadata_from_location(loc_raw)
-            if base_est and not repair_estimate:
-                repair_estimate = base_est
-            if base_owner and not owner_email:
-                owner_email = base_owner
-
-            for d in base_docs:
-                existing_fn = [ex.get("filename") for ex in docs_list]
-                if d.get("filename") not in existing_fn:
-                    docs_list.append(d)
-
-            primary_record["incident_location"] = loc_clean
+            primary_record["id"] = base_claim_id
+            primary_record["claim_number"] = base_claim_id
+            primary_record["incident_location"] = primary_record.get("incident_location", "").split("||")[0]
             primary_record["user_email"] = owner_email or ""
             primary_record["documents"] = docs_list
             if repair_estimate:
@@ -322,11 +316,40 @@ class SupabaseCloudDatabase:
             print(f"[NOTE] Supabase insert_claim note: {e}")
             return claim_data
 
+    def add_repair_estimate(self, claim_id: str, repair_estimate: Dict[str, Any]) -> None:
+        """Persist repair estimate permanently in Supabase Cloud DB"""
+        if not self.client or not claim_id:
+            return
+        try:
+            base_claim_id = claim_id.split("#DOC#")[0].split("#EST#")[0].strip()
+            existing_claim = self.fetch_claim_by_id(base_claim_id) or {}
+            
+            docs = existing_claim.get("documents", []) or []
+            owner_email = existing_claim.get("user_email")
+            raw_loc = existing_claim.get("incident_location") or "Reported Location"
+            encoded_location = _encode_metadata_into_location(raw_loc, docs, owner_email, repair_estimate=repair_estimate)
+
+            est_record = {
+                "id": str(uuid.uuid4()),
+                "claim_number": f"{base_claim_id}#EST#{uuid.uuid4().hex[:4]}",
+                "claimant_name": existing_claim.get("claimant_name", "Policyholder"),
+                "vehicle_no": existing_claim.get("vehicle_no", "Pending Reg No"),
+                "policy_no": existing_claim.get("policy_no", "Pending Policy No"),
+                "dl_no": existing_claim.get("dl_no", "Pending DL No"),
+                "incident_date": existing_claim.get("incident_date", "2026-08-21"),
+                "incident_location": encoded_location,
+                "vehicle_model": existing_claim.get("vehicle_model", "Vehicle"),
+                "status": existing_claim.get("status", "REVIEW")
+            }
+            self.client.table("claims").insert(est_record).execute()
+        except Exception as e:
+            print(f"[NOTE] Adding repair estimate to Supabase DB: {e}")
+
     def add_claim_document(self, claim_id: str, filename: str, extracted_json: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not self.client or not claim_id:
             return []
         try:
-            base_claim_id = claim_id.split("#DOC#")[0].strip()
+            base_claim_id = claim_id.split("#DOC#")[0].split("#EST#")[0].strip()
             existing_claim = self.fetch_claim_by_id(base_claim_id) or {}
             
             docs = existing_claim.get("documents", []) or []
@@ -384,5 +407,3 @@ class SupabaseCloudDatabase:
 
 supabase_cloud_db = SupabaseCloudDatabase()
 supabase_service = supabase_cloud_db
-
-
