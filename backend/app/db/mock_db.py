@@ -1,5 +1,5 @@
 from typing import List, Optional, Dict, Any
-from app.models.claim import ClaimItem, DocumentExtraction, OcrField, RepairCostEstimate, FraudRiskScore
+from app.models.claim import ClaimItem, DocumentExtraction, OcrField, RepairCostEstimate, DamagedPart, BoundingBox, FraudRiskScore
 from app.db.supabase_client import supabase_cloud_db
 
 def _format_docs_for_pydantic(raw_docs: list) -> list:
@@ -42,9 +42,10 @@ class MockDatabase:
             result = []
             for d in supa_data:
                 try:
+                    canonical_id = d.get("claim_number") or d.get("id")
                     c = ClaimItem(
-                        id=d.get("id"),
-                        claim_number=d.get("claim_number", d.get("id")),
+                        id=canonical_id,
+                        claim_number=canonical_id,
                         claimant_name=d.get("claimant_name", "Policyholder"),
                         vehicle_no=d.get("vehicle_no", "Reg No"),
                         policy_no=d.get("policy_no", "Policy No"),
@@ -55,13 +56,7 @@ class MockDatabase:
                         status=d.get("status", "REVIEW"),
                         documents=_format_docs_for_pydantic(d.get("documents", []) or []),
                         discrepancies=d.get("discrepancies", []) or [],
-                        repair_estimate=RepairCostEstimate(
-                            total_min=32000,
-                            total_max=46000,
-                            currency="INR",
-                            formatted_range="INR 32,000 - 46,000",
-                            damaged_parts=[]
-                        ),
+                        repair_estimate=d.get("repair_estimate"),
                         fraud_risk=FraudRiskScore(
                             score=d.get("fraud_score", 20),
                             risk_level=d.get("risk_level", "LOW"),
@@ -71,17 +66,22 @@ class MockDatabase:
                         created_at=d.get("created_at", "2026-02-09")
                     )
                     result.append(c)
+                    self._claims_map[canonical_id] = c
                 except Exception:
                     pass
             return result
         return list(self._claims_map.values())
 
     def get_by_id(self, claim_id: str) -> Optional[ClaimItem]:
+        if claim_id in self._claims_map:
+            return self._claims_map[claim_id]
+        
         supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id)
         if supa_rec:
-            return ClaimItem(
-                id=supa_rec.get("id"),
-                claim_number=supa_rec.get("claim_number", supa_rec.get("id")),
+            canonical_id = supa_rec.get("claim_number") or supa_rec.get("id")
+            claim = ClaimItem(
+                id=canonical_id,
+                claim_number=canonical_id,
                 claimant_name=supa_rec.get("claimant_name", "Policyholder"),
                 vehicle_no=supa_rec.get("vehicle_no", "Reg No"),
                 policy_no=supa_rec.get("policy_no", "Policy No"),
@@ -92,13 +92,7 @@ class MockDatabase:
                 status=supa_rec.get("status", "REVIEW"),
                 documents=_format_docs_for_pydantic(supa_rec.get("documents", []) or []),
                 discrepancies=supa_rec.get("discrepancies", []) or [],
-                repair_estimate=RepairCostEstimate(
-                    total_min=32000,
-                    total_max=46000,
-                    currency="INR",
-                    formatted_range="INR 32,000 - 46,000",
-                    damaged_parts=[]
-                ),
+                repair_estimate=supa_rec.get("repair_estimate"),
                 fraud_risk=FraudRiskScore(
                     score=supa_rec.get("fraud_score", 20),
                     risk_level=supa_rec.get("risk_level", "LOW"),
@@ -107,7 +101,12 @@ class MockDatabase:
                 ),
                 created_at=supa_rec.get("created_at") or ""
             )
-        return self._claims_map.get(claim_id)
+            self._claims_map[canonical_id] = claim
+            if claim_id != canonical_id:
+                self._claims_map[claim_id] = claim
+            return claim
+        
+        return None
 
     def add_claim(self, claim: ClaimItem, user_email: Optional[str] = None) -> ClaimItem:
         self._claims_map[claim.id] = claim
@@ -147,4 +146,65 @@ class MockDatabase:
             return self.get_by_id(claim_id)
         return None
 
+    def update_repair_estimate(self, claim_id: str, repair_estimate: Dict[str, Any]) -> Optional[ClaimItem]:
+        """Update repair estimate for a claim"""
+        claim = self.get_by_id(claim_id)
+        if claim:
+            damaged_parts = []
+            total_min = 0.0
+            total_max = 0.0
+
+            for part in repair_estimate.get('DamagedParts', []):
+                cost_min = 0.0
+                cost_max = 0.0
+                repair_cost_str = part.get('RepairCost', '')
+                try:
+                    parts_costs = repair_cost_str.replace('₹', '').replace(',', '').split(' - ')
+                    if len(parts_costs) == 2:
+                        cost_min = float(parts_costs[0].strip())
+                        cost_max = float(parts_costs[1].strip())
+                except (ValueError, IndexError):
+                    pass
+
+                total_min += cost_min
+                total_max += cost_max
+
+                severity_raw = part.get('DamageType', 'Minor').upper()
+                if severity_raw not in ('MINOR', 'MODERATE', 'SEVERE'):
+                    severity_raw = 'MINOR'
+
+                bbox_data = part.get('BoundingBox')
+                bbox = BoundingBox(**bbox_data) if isinstance(bbox_data, dict) else None
+
+                damaged_parts.append(DamagedPart(
+                    part_name=part.get('PartName', ''),
+                    severity=severity_raw,
+                    cost_min=cost_min,
+                    cost_max=cost_max,
+                    confidence=part.get('Confidence', 0.0),
+                    bounding_box=bbox
+                ))
+
+            claim.repair_estimate = RepairCostEstimate(
+                total_min=total_min,
+                total_max=total_max,
+                currency="INR",
+                formatted_range=repair_estimate.get('EstimatedRepairCost', '₹0 - ₹0'),
+                damaged_parts=damaged_parts
+            )
+
+            self._claims_map[claim_id] = claim
+
+            supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id) or {}
+            supa_rec["repair_estimate"] = repair_estimate
+            supabase_cloud_db.insert_claim(supa_rec)
+
+            return claim
+        return None
+
+    def get_claim_by_id(self, claim_id: str) -> Optional[ClaimItem]:
+        """Alias for get_by_id for compatibility"""
+        return self.get_by_id(claim_id)
+
+ClaimDatabase = MockDatabase
 claim_db = MockDatabase()

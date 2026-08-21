@@ -4,10 +4,9 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ClaimItem } from '@/types/claim';
-import { fetchAllClaims, fetchClaimById } from '@/lib/api';
+import { fetchAllClaims, fetchClaimById, analyzeDamageImages } from '@/lib/api';
 import VisionDamageCard from '@/components/claims/VisionDamageCard';
 import { Calculator, Camera, Upload, CheckCircle2, ArrowRight, RefreshCw, X, FileText, PlusCircle, Wrench } from 'lucide-react';
-
 import { useAuth } from '@/lib/context/AuthContext';
 
 function CostEstimationContent() {
@@ -22,6 +21,8 @@ function CostEstimationContent() {
   const [analyzing, setAnalyzing] = useState(false);
   const [damagePhotos, setDamagePhotos] = useState<File[]>([]);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [lastImageUrl, setLastImageUrl] = useState<string | null>(null);
+  const [lastImageName, setLastImageName] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -42,7 +43,19 @@ function CostEstimationContent() {
 
   useEffect(() => {
     if (!selectedClaimId) return;
-    fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+    fetchClaimById(selectedClaimId)
+      .then(data => {
+        if (data) {
+          setSelectedClaim(data);
+        } else {
+          console.warn(`Claim ${selectedClaimId} not found, clearing selection`);
+          setSelectedClaim(null);
+        }
+      })
+      .catch(err => {
+        console.error('Error fetching claim:', err);
+        setSelectedClaim(null);
+      });
   }, [selectedClaimId]);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -59,22 +72,48 @@ function CostEstimationContent() {
     setDamagePhotos(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleRunEstimation = (e: React.FormEvent) => {
+  const handleRunEstimation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       requireAuth(() => {});
       return;
     }
-    if (damagePhotos.length === 0) return;
+    if (damagePhotos.length === 0 || !selectedClaimId) return;
+    
     setAnalyzing(true);
-    setTimeout(() => {
-      setAnalyzing(false);
-      setSuccessMessage(`AI Computer Vision analyzed ${damagePhotos.length} vehicle damage photo(s) and generated repair cost estimates.`);
-      setDamagePhotos([]);
-      if (selectedClaimId) {
-        fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+    setSuccessMessage(null);
+    
+    try {
+      // Call real YOLOv11 damage detection API
+      const result = await analyzeDamageImages(selectedClaimId, damagePhotos);
+      
+      // Store the first uploaded image for display
+      if (damagePhotos.length > 0) {
+        if (lastImageUrl) URL.revokeObjectURL(lastImageUrl);
+        setLastImageUrl(URL.createObjectURL(damagePhotos[0]));
+        setLastImageName(damagePhotos[0].name);
       }
-    }, 900);
+
+      // Success!
+      setSuccessMessage(
+        `AI analyzed ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage(s). ` +
+        `Estimated cost: ${result.report?.combined_cost_summary?.total_estimated_cost_inr?.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) || 'Calculated'}`
+      );
+      
+      setDamagePhotos([]);
+      
+      // Refresh claim data to show updated repair estimate
+      setTimeout(() => {
+        if (selectedClaimId) {
+          fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
+        }
+      }, 500);
+      
+    } catch (error: any) {
+      setSuccessMessage(`Error: ${error.message}`);
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   if (loading) {
@@ -96,54 +135,41 @@ function CostEstimationContent() {
             <span>Vehicle Damage & Cost Estimation</span>
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            AI Computer Vision damage detection, part-by-part breakdown, and repair cost estimation range
+            Automated collision parts segmentation and instant localized repair cost breakdown
           </p>
         </div>
-        {selectedClaim && (
-          <Link
-            href={`/claims/${selectedClaim.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg transition-colors shadow-xs"
-          >
-            <span>View Full Claim #{selectedClaim.claim_number}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        )}
       </div>
 
       {claims.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-4">
-          <Wrench className="w-10 h-10 text-slate-400 mx-auto" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">No Claims Registered Yet</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Please register a claim first to run vehicle damage inspection and cost estimation.
-            </p>
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+            <FileText className="w-6 h-6" />
           </div>
+          <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider">No Claims Available</h2>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            Submit a motor insurance claim before running automated AI damage & cost estimation.
+          </p>
           <Link
             href="/submit"
-            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xs"
+            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xs transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Register New Claim</span>
+            <span>Submit New Claim</span>
           </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Select Claim */}
+          {/* Left Column: Select Active Claim */}
           <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Select Claim ({claims.length})
-                </h2>
-                <Link href="/verification" className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800">
-                  Doc Verification
-                </Link>
-              </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center justify-between">
+                <span>Select Claim</span>
+                <span className="text-[11px] font-semibold text-slate-400">({claims.length})</span>
+              </h2>
 
               <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
                 {claims.map((c) => {
-                  const isSelected = c.id === selectedClaimId;
+                  const isSelected = selectedClaimId === c.id;
                   return (
                     <button
                       key={c.id}
@@ -252,7 +278,7 @@ function CostEstimationContent() {
                               <button
                                 type="button"
                                 onClick={() => removePhoto(idx)}
-                                className="text-slate-400 hover:text-rose-600 ml-1 transition-colors"
+                                className="text-slate-400 hover:text-rose-600 ml-1 transition-colors cursor-pointer"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -264,7 +290,7 @@ function CostEstimationContent() {
                           <button
                             type="submit"
                             disabled={analyzing}
-                            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-5 py-2 rounded-lg shadow-xs transition-colors"
+                            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
                           >
                             {analyzing ? (
                               <>
@@ -289,6 +315,8 @@ function CostEstimationContent() {
                   <VisionDamageCard
                     estimate={selectedClaim.repair_estimate}
                     vehicleModel={selectedClaim.vehicle_model}
+                    imageUrl={lastImageUrl ?? undefined}
+                    imageName={lastImageName ?? undefined}
                   />
                 )}
               </>

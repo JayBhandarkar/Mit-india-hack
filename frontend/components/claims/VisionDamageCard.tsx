@@ -1,16 +1,19 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { RepairCostEstimate } from '@/types/claim';
-import { DAMAGE_SEVERITY_MAP, UI_TEXT } from '@/lib/constants/claims';
+import { DAMAGE_SEVERITY_MAP } from '@/lib/constants/claims';
 import { Camera, Wrench } from 'lucide-react';
 
 interface VisionDamageCardProps {
   estimate: RepairCostEstimate;
   vehicleModel: string;
+  imageUrl?: string;   // object URL of the uploaded damage photo
+  imageName?: string;  // original filename
 }
 
-export default function VisionDamageCard({ estimate, vehicleModel }: VisionDamageCardProps) {
+export default function VisionDamageCard({ estimate, vehicleModel, imageUrl, imageName }: VisionDamageCardProps) {
   return (
     <div className="space-y-6">
       {/* 1. Vehicle Damage Analysis */}
@@ -27,29 +30,33 @@ export default function VisionDamageCard({ estimate, vehicleModel }: VisionDamag
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-          {/* Subtle Visual Detection Display */}
+          {/* Uploaded damage photo */}
           <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-900 aspect-video flex items-center justify-center">
-            {/* Subtle Vehicle Simulation Canvas / Image */}
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/40 to-transparent flex flex-col justify-end p-3 text-white">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
-                <Camera className="w-3.5 h-3.5 text-indigo-400" />
-                <span>accident_frontal_damage.jpg</span>
+            {imageUrl ? (
+              <>
+                <Image
+                  src={imageUrl}
+                  alt={imageName || 'Damage photo'}
+                  fill
+                  className="object-cover"
+                  unoptimized
+                />
+                {/* Caption overlay */}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 to-transparent flex flex-col justify-end p-3 text-white">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                    <Camera className="w-3.5 h-3.5 text-indigo-400" />
+                    <span className="truncate">{imageName || 'damage_photo.jpg'}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400">Computer vision verified</span>
+                </div>
+              </>
+            ) : (
+              /* Fallback when no image is available */
+              <div className="flex flex-col items-center justify-center gap-2 text-slate-500">
+                <Camera className="w-8 h-8 text-slate-600" />
+                <span className="text-xs font-semibold">No image available</span>
               </div>
-              <span className="text-[10px] text-slate-400">Frontal impact angle • Computer vision verified</span>
-            </div>
-
-            {/* Subtle Bounding Boxes without excessive overlays */}
-            <div className="absolute top-1/4 left-1/4 w-1/3 h-1/2 border border-indigo-400/80 rounded bg-indigo-500/10 pointer-events-none flex items-start p-1">
-              <span className="bg-slate-900/90 text-indigo-300 text-[9px] font-bold px-1.5 py-0.5 rounded">
-                Front Bumper (MODERATE)
-              </span>
-            </div>
-
-            <div className="absolute top-1/3 right-1/4 w-1/4 h-1/3 border border-amber-400/80 rounded bg-amber-500/10 pointer-events-none flex items-start p-1">
-              <span className="bg-slate-900/90 text-amber-300 text-[9px] font-bold px-1.5 py-0.5 rounded">
-                Headlight (MINOR)
-              </span>
-            </div>
+            )}
           </div>
 
           {/* Detected Damage Breakdown */}
@@ -75,48 +82,43 @@ export default function VisionDamageCard({ estimate, vehicleModel }: VisionDamag
         </div>
       </div>
 
-      {/* 2. Repair-Cost Estimation */}
+      {/* 2. Raw Detection Info */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Repair-Cost Estimation
-            </h2>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
-                AI-Assisted Estimate
-              </span>
-            </div>
-          </div>
-
-          <div className="text-right">
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Estimated Range</span>
-            <span className="text-lg font-bold text-slate-900 tracking-tight">
-              {estimate.formatted_range || '₹22,000 – ₹38,000'}
-            </span>
-          </div>
+        <div className="border-b border-slate-100 pb-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Detection Results
+          </h2>
+          <p className="text-xs text-slate-500 font-medium mt-0.5">
+            Raw YOLOv11 output — type, confidence &amp; bounding box per detection
+          </p>
         </div>
 
-        {/* Itemized Estimate Breakdown */}
         <div className="space-y-2">
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
-            {estimate.damaged_parts.map((part, idx) => (
-              <div key={idx} className="p-2.5 bg-slate-50/30 flex items-center justify-between font-medium">
-                <span className="font-semibold text-slate-700">{part.part_name}</span>
-                <span className="font-bold text-slate-900">
-                  ₹{(part.cost_min / 1000).toFixed(0)}K – ₹{(part.cost_max / 1000).toFixed(0)}K
+          {estimate.damaged_parts.map((part, idx) => (
+            <div
+              key={idx}
+              className="border border-slate-200 rounded-lg p-3 bg-slate-50/40 text-xs font-mono space-y-1"
+            >
+              <div className="flex items-center gap-2 mb-1.5">
+                <Wrench className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span className="font-bold text-slate-800 not-italic font-sans">
+                  Damage {idx + 1}
                 </span>
               </div>
-            ))}
-            <div className="p-2.5 bg-slate-50/30 flex items-center justify-between font-medium">
-              <span className="font-semibold text-slate-700">Labour / Paint</span>
-              <span className="font-bold text-slate-900">₹5K – ₹9K</span>
+              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-slate-600">
+                <span className="text-slate-400">Type</span>
+                <span className="text-slate-900 font-semibold">{part.part_name}</span>
+                <span className="text-slate-400">Confidence</span>
+                <span className="text-slate-900">{part.confidence.toFixed(4)}</span>
+                <span className="text-slate-400">Bounding box</span>
+                <span className="text-slate-900">
+                  {part.bounding_box
+                    ? `[${part.bounding_box.x1}, ${part.bounding_box.y1}, ${part.bounding_box.x2}, ${part.bounding_box.y2}]`
+                    : '—'}
+                </span>
+              </div>
             </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 italic mt-2">
-            &ldquo;{UI_TEXT.estimateDisclaimer}&rdquo;
-          </p>
+          ))}
         </div>
       </div>
     </div>

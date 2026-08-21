@@ -71,6 +71,45 @@ export async function fetchClaimOcrJson(claimId: string): Promise<any> {
   }
 }
 
+export async function analyzeDamageImages(claimId: string, images: File[]): Promise<any> {
+  try {
+    const formData = new FormData();
+    formData.append('claim_id', claimId);
+    
+    images.forEach((image) => {
+      formData.append('images', image);
+    });
+    
+    const res = await fetch(`${API_BASE_URL}/damage/analyze-damage`, {
+      method: 'POST',
+      body: formData
+    });
+    
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: 'Failed to analyze damage' }));
+      throw new Error(error.detail || 'Failed to analyze damage');
+    }
+    
+    return await res.json();
+  } catch (error) {
+    console.error('Error analyzing damage:', error);
+    throw error;
+  }
+}
+
+export async function getDamageAssessment(claimId: string): Promise<any> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/damage/assessment/${claimId}`, { 
+      cache: 'no-store' 
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (error) {
+    console.warn(`Failed to fetch damage assessment for ${claimId}`);
+    return null;
+  }
+}
+
 // -----------------------------------------------------------------------------
 // Authentication API Endpoints (Email & Password)
 // -----------------------------------------------------------------------------
