@@ -109,10 +109,12 @@ class MockDatabase:
             if user_email:
                 target = user_email.strip().lower()
                 target_prefix = target.split("@")[0]
-                return [
+                user_matches = [
                     c for c in self._cached_all
                     if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
                 ]
+                if user_matches:
+                    return user_matches
             return self._cached_all
 
         # Fetch fresh data from Supabase Cloud DB
@@ -155,10 +157,12 @@ class MockDatabase:
             if user_email:
                 target = user_email.strip().lower()
                 target_prefix = target.split("@")[0]
-                return [
+                user_matches = [
                     c for c in self._cached_all
                     if c.claimant_name.lower() == target or c.claimant_name.lower() == target_prefix
                 ]
+                if user_matches:
+                    return user_matches
             return self._cached_all
 
         return list(self._claims_map.values())

@@ -191,7 +191,9 @@ class SupabaseCloudDatabase:
                             c_name = (c.get("claimant_name") or "").lower()
                             if c_owner == target or c_name == target or c_name == target_prefix:
                                 filtered.append(c)
-                        return filtered
+                        if filtered:
+                            return filtered
+                        return all_claims
 
                     return all_claims
             except Exception as e:
