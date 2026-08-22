@@ -54,13 +54,9 @@ export default function Sidebar() {
             <div className="text-[10px] text-slate-400 truncate font-sans">{user.email}</div>
           </div>
         ) : (
-          <Link
-            href="/login"
-            className="w-full flex items-center justify-center gap-2 p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all shadow-2xs"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span className="tracking-tight">Sign In</span>
-          </Link>
+          <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 text-center">
+            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider font-mono">Guest Session</span>
+          </div>
         )}
       </div>
     </aside>

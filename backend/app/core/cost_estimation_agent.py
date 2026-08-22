@@ -25,10 +25,14 @@ from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 
 load_dotenv()
-logger = logging.getLogger(__name__)
-
 def _log(msg: str):
-    sys.stdout.write(msg + "\n")
+    try:
+        sys.stdout.write(msg + "\n")
+    except UnicodeEncodeError:
+        try:
+            sys.stdout.buffer.write((msg + "\n").encode("utf-8", errors="replace"))
+        except Exception:
+            pass
     sys.stdout.flush()
 
 # ── Scraped reference data cached at module level ────────────────────────────
@@ -667,9 +671,7 @@ def run_cost_estimation_agent(
     )
 
     # ── 2. Parse damage items ─────────────────────────────────────────────
-
-
-    # ── 2. Parse damage items ─────────────────────────────────────────────    damages = damage_analysis.get("damages", [])
+    damages = damage_analysis.get("damages", [])
     if not damages:
         _log("⚠️ No damage items found in damage_analysis")
         return {

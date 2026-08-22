@@ -31,8 +31,10 @@ def print_banner(title: str):
 
 @router.get("", response_model=List[ClaimItem])
 def list_claims(user_email: Optional[str] = Query(None)):
-    """Returns list of active claims from Supabase Cloud DB, optionally scoped to user_email."""
-    return claim_db.get_all(user_email=user_email)
+    """Returns list of active claims from Supabase Cloud DB scoped to user_email."""
+    if not user_email or not user_email.strip():
+        return []
+    return claim_db.get_all(user_email=user_email.strip())
 
 @router.get("/{claim_id}", response_model=ClaimItem)
 def get_claim_details(claim_id: str):
