@@ -29,7 +29,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      await register(email, password, name);
+      await register({ name, email, password });
       window.location.href = '/';
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to register account.');

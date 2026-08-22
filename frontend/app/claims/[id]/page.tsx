@@ -8,6 +8,8 @@ import { fetchClaimById, fetchClaimOcrJson } from '@/lib/api';
 import CrossDocMatrix from '@/components/claims/CrossDocMatrix';
 import OcrJsonViewer from '@/components/claims/OcrJsonViewer';
 import ActionControls from '@/components/claims/ActionControls';
+import VisionDamageCard from '@/components/claims/VisionDamageCard';
+import RiskGauge from '@/components/claims/RiskGauge';
 import { CLAIM_STATUS_MAP } from '@/lib/constants/claims';
 import { ArrowLeft, Download, RefreshCw, AlertCircle, PlusCircle } from 'lucide-react';
 

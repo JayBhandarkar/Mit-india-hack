@@ -8,7 +8,7 @@ import { fetchAllClaims, fetchClaimById, analyzeDamageImages, runCostEstimation 
 import { useAuth } from '@/lib/context/AuthContext';
 import VisionDamageCard from '@/components/claims/VisionDamageCard';
 import CostEstimationCard from '@/components/claims/CostEstimationCard';
-import { Calculator, Camera, CheckCircle2, ArrowRight, RefreshCw, X, PlusCircle, Wrench, IndianRupee } from 'lucide-react';
+import { Calculator, Camera, CheckCircle2, ArrowRight, RefreshCw, X, PlusCircle, Wrench, IndianRupee, FileText } from 'lucide-react';
 
 function CostEstimationContent() {
   const { user, isLoading: authLoading, requireAuth } = useAuth();
