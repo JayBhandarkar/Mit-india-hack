@@ -110,36 +110,15 @@ export async function getDamageAssessment(claimId: string): Promise<any> {
   }
 }
 
-// -----------------------------------------------------------------------------
-// Authentication API Endpoints (Email & Password)
-// -----------------------------------------------------------------------------
-
-export async function loginUserApi(email: string, password: string): Promise<any> {
-  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+export async function runCostEstimation(claimId: string): Promise<any> {
+  const res = await fetch(`${API_BASE_URL}/cost-estimation/estimate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ claim_id: claimId }),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'Login failed' }));
-    throw new Error(err.detail || 'Invalid email or password');
-  }
-  return await res.json();
-}
-
-export async function registerUserApi(payload: {
-  name: string;
-  email: string;
-  password: string;
-}): Promise<any> {
-  const res = await fetch(`${API_BASE_URL}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'Registration failed' }));
-    throw new Error(err.detail || 'Registration failed');
+    const err = await res.json().catch(() => ({ detail: 'Cost estimation failed' }));
+    throw new Error(err.detail || 'Cost estimation failed');
   }
   return await res.json();
 }

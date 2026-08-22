@@ -3,11 +3,12 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ClaimItem } from '@/types/claim';
-import { fetchAllClaims, fetchClaimById, analyzeDamageImages } from '@/lib/api';
-import VisionDamageCard from '@/components/claims/VisionDamageCard';
-import { Calculator, Camera, CheckCircle2, RefreshCw, X, FileText, PlusCircle } from 'lucide-react';
+import { ClaimItem, CostEstimationResult } from '@/types/claim';
+import { fetchAllClaims, fetchClaimById, analyzeDamageImages, runCostEstimation } from '@/lib/api';
 import { useAuth } from '@/lib/context/AuthContext';
+import VisionDamageCard from '@/components/claims/VisionDamageCard';
+import CostEstimationCard from '@/components/claims/CostEstimationCard';
+import { Calculator, Camera, CheckCircle2, ArrowRight, RefreshCw, X, PlusCircle, Wrench, IndianRupee } from 'lucide-react';
 
 function CostEstimationContent() {
   const { user, isLoading: authLoading, requireAuth } = useAuth();
@@ -23,6 +24,10 @@ function CostEstimationContent() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [lastImageUrl, setLastImageUrl] = useState<string | null>(null);
   const [lastImageName, setLastImageName] = useState<string | null>(null);
+  const [lastDamageAnalysis, setLastDamageAnalysis] = useState<any | null>(null);
+  const [costEstimation, setCostEstimation] = useState<CostEstimationResult | null>(null);
+  const [estimating, setEstimating] = useState(false);
+  const [estimationError, setEstimationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -91,12 +96,17 @@ function CostEstimationContent() {
         setLastImageName(damagePhotos[0].name);
       }
 
+      // Store damage analysis for the card
+      const damageAnalysis = result.report?.damage_analysis ?? null;
+      setLastDamageAnalysis(damageAnalysis);
+
       setSuccessMessage(
-        `AI segmented ${damagePhotos.length} photo(s) and detected ${result.report?.total_damages_detected ?? 0} damage zone(s).`
+        `✅ AI analyzed ${damagePhotos.length} photo(s) and detected ${result.report.total_damages_detected} damage(s).`
       );
 
       setDamagePhotos([]);
-
+      
+      // Refresh claim data
       setTimeout(() => {
         if (selectedClaimId) {
           fetchClaimById(selectedClaimId).then(data => setSelectedClaim(data));
@@ -122,13 +132,25 @@ function CostEstimationContent() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header */}
-      <div className="border-b border-slate-200/80 pb-4">
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight font-display">
-          Vehicle Damage &amp; Cost Estimation
-        </h1>
-        <p className="text-xs text-slate-400 font-normal mt-0.5">
-          Automated collision parts segmentation and instant localized repair cost breakdown
-        </p>
+      <div className="border-b border-slate-200 pb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <Calculator className="w-5 h-5 text-indigo-600" />
+            <span>Vehicle Damage Analysis</span>
+          </h1>
+          <p className="text-xs text-slate-500 font-medium mt-0.5">
+            AI Computer Vision damage detection — part-by-part damage breakdown
+          </p>
+        </div>
+        {selectedClaim && (
+          <Link
+            href={`/claims/${selectedClaim.id}`}
+            className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg transition-colors shadow-xs"
+          >
+            <span>View Full Claim #{selectedClaim.claim_number}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        )}
       </div>
 
       {claims.length === 0 ? (
@@ -172,6 +194,11 @@ function CostEstimationContent() {
                       onClick={() => {
                         setSelectedClaimId(c.id);
                         setSuccessMessage(null);
+                        setLastImageUrl(null);
+                        setLastImageName(null);
+                        setLastDamageAnalysis(null);
+                        setCostEstimation(null);
+                        setEstimationError(null);
                       }}
                       className={`w-full text-left p-3.5 rounded-xl border transition-all text-xs cursor-pointer ${isSelected
                           ? 'bg-slate-100 border-slate-400 shadow-2xs ring-1 ring-slate-400/20'
@@ -294,7 +321,7 @@ function CostEstimationContent() {
                             ) : (
                               <>
                                 <Calculator className="w-3.5 h-3.5" />
-                                <span>Run Damage Segmentation</span>
+                                <span>Run Vision Damage Analysis</span>
                               </>
                             )}
                           </button>
@@ -304,14 +331,84 @@ function CostEstimationContent() {
                   </form>
                 </div>
 
-                {/* Computer Vision Damage Breakdown & Cost Estimation Card */}
-                {selectedClaim.repair_estimate && (
+                {/* Computer Vision Damage Analysis Card — shown after analysis or from persisted data */}
+                {(lastDamageAnalysis || selectedClaim.damage_analysis) && (
                   <VisionDamageCard
-                    estimate={selectedClaim.repair_estimate}
+                    damageAnalysis={lastDamageAnalysis ?? selectedClaim.damage_analysis}
                     vehicleModel={selectedClaim.vehicle_model}
-                    imageUrl={lastImageUrl ?? undefined}
+                    imageUrl={lastImageUrl ?? selectedClaim.accident_image_url ?? undefined}
                     imageName={lastImageName ?? undefined}
                   />
+                )}
+
+                {/* ── Run Cost Estimation ─────────────────────────────── */}
+                {(lastDamageAnalysis || selectedClaim.damage_analysis) && !costEstimation && (
+                  <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Cost Estimation
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                          LangChain agent · repair vs replace decision · RideNRepair 2026 prices
+                        </p>
+                      </div>
+                      <IndianRupee className="w-5 h-5 text-indigo-400" />
+                    </div>
+
+                    {estimationError && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs font-semibold">
+                        ❌ {estimationError}
+                      </div>
+                    )}
+
+                    <button
+                      onClick={async () => {
+                        setEstimating(true);
+                        setEstimationError(null);
+                        try {
+                          const res = await runCostEstimation(selectedClaimId);
+                          setCostEstimation(res.estimation);
+                        } catch (err: any) {
+                          setEstimationError(err.message);
+                        } finally {
+                          setEstimating(false);
+                        }
+                      }}
+                      disabled={estimating}
+                      className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-5 py-2.5 rounded-lg shadow-xs transition-colors"
+                    >
+                      {estimating ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Running Cost Estimation Agent...</span>
+                        </>
+                      ) : (
+                        <>
+                          <IndianRupee className="w-3.5 h-3.5" />
+                          <span>Run Cost Estimation</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {/* ── Cost Estimation Result ──────────────────────────── */}
+                {costEstimation && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Repair Cost Estimation
+                      </span>
+                      <button
+                        onClick={() => { setCostEstimation(null); setEstimationError(null); }}
+                        className="text-[11px] font-bold text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded border border-slate-200"
+                      >
+                        Re-run
+                      </button>
+                    </div>
+                    <CostEstimationCard estimation={costEstimation} />
+                  </div>
                 )}
               </>
             )}

@@ -113,20 +113,15 @@ class DamageEstimator:
             
             log_stream(f"[INFO] Downloading YOLOv11 model from HuggingFace: {self.REPO_ID}")
             
-            # Download model using HuggingFace hub
             model_path = hf_hub_download(
                 repo_id=self.REPO_ID,
                 filename=self.MODEL_FILE
             )
             
-            log_stream(f"[OK] Model downloaded to: {model_path}")
-            
-            # Load YOLO model
+            log_stream(f"✅ Model downloaded to: {model_path}")
             self.model = YOLO(model_path)
-            
-            log_stream(f"[OK] YOLOv11 model loaded successfully")
-            log_stream(f"[INFO] Detected classes: {self.model.names}")
-            
+            log_stream(f"✅ YOLOv11 model loaded successfully")
+            log_stream(f"📋 Detected classes: {self.model.names}")
             return True
             
         except Exception as e:
@@ -135,13 +130,14 @@ class DamageEstimator:
     
     def detect_damage(self, image_path: str) -> List[Dict[str, Any]]:
         """
-        Run YOLOv11 inference on damage image
-        
-        Args:
-            image_path: Path to the damage image
-            
-        Returns:
-            List of detected damages with bounding boxes, masks, confidence
+        Run YOLOv11 inference on damage image.
+
+        Returns a list of detections. Each detection includes:
+          - damage_type, confidence, bounding_box   (always present)
+          - mask_area_px, image_width, image_height  (when mask available — used by Vision stage)
+
+        Note: confidence and mask internals are retained for the Vision prompt
+        but are NOT exposed in the final damage_analysis JSON shown to users.
         """
         if self.model is None:
             if not self.load_model():
@@ -150,7 +146,6 @@ class DamageEstimator:
         try:
             log_stream(f"[INFO] Running YOLOv11 inference on: {os.path.basename(image_path)}")
             
-            # Run prediction with exact pipeline from HuggingFace
             results = self.model.predict(
                 source=image_path,
                 imgsz=1024,
@@ -160,22 +155,20 @@ class DamageEstimator:
             )
             
             result = results[0]
-            
-            log_stream(f"[OK] Detection complete - Found {len(result.boxes)} damage regions")
-            
+            img_h, img_w = result.orig_shape  # (height, width)
+
+            log_stream(f"✅ Detection complete - Found {len(result.boxes)} damage regions")
             if result.masks is not None:
                 log_stream(f"[OK] Segmentation masks: {len(result.masks)}")
             
-            # Parse detection results
             detections = []
             
             for i, box in enumerate(result.boxes):
                 class_id = int(box.cls[0])
                 confidence = float(box.conf[0])
                 x1, y1, x2, y2 = box.xyxy[0].tolist()
-                
-                damage_type = self.model.names[class_id] if hasattr(self.model, 'names') and class_id in self.model.names else self.DAMAGE_CLASSES.get(class_id, f"damage_{class_id}")
-                
+                damage_type = self.model.names[class_id]
+
                 detection = {
                     'damage_id': i + 1,
                     'damage_type': damage_type,
@@ -185,12 +178,23 @@ class DamageEstimator:
                         'y1': round(y1, 2),
                         'x2': round(x2, 2),
                         'y2': round(y2, 2)
-                    }
+                    },
+                    'image_width': img_w,
+                    'image_height': img_h,
                 }
-                
+
+                # Extract segmentation mask area (pixel count) when available
+                if result.masks is not None and i < len(result.masks):
+                    try:
+                        mask_tensor = result.masks.data[i]  # shape (H, W)
+                        mask_area = int(mask_tensor.sum().item())
+                        detection['mask_area_px'] = mask_area
+                    except Exception:
+                        pass
+
                 detections.append(detection)
-                
-                log_stream(f"\n[DAMAGE {i + 1}]:")
+
+                log_stream(f"\n🔧 Damage {i + 1}:")
                 log_stream(f"   Type: {damage_type}")
                 log_stream(f"   Confidence: {round(confidence, 4)}")
                 log_stream(f"   Bounding box: [{round(x1, 2)}, {round(y1, 2)}, {round(x2, 2)}, {round(y2, 2)}]")
@@ -202,15 +206,7 @@ class DamageEstimator:
             return []
     
     def estimate_severity(self, confidence: float) -> str:
-        """
-        Estimate damage severity based on detection confidence
-        
-        Args:
-            confidence: Detection confidence score (0-1)
-            
-        Returns:
-            Severity level: 'minor', 'moderate', or 'severe'
-        """
+        """Estimate damage severity based on detection confidence (used for cost estimation only)."""
         if confidence > 0.85:
             return 'severe'
         elif confidence > 0.70:
@@ -219,16 +215,7 @@ class DamageEstimator:
             return 'minor'
     
     def estimate_repair_cost(self, damage_type: str, confidence: float) -> Dict[str, Any]:
-        """
-        Estimate repair cost range based on damage type and confidence
-        
-        Args:
-            damage_type: Type of damage detected
-            confidence: Detection confidence score
-            
-        Returns:
-            Dict with severity, min_cost, max_cost
-        """
+        """Estimate repair cost range based on damage type and confidence."""
         severity = self.estimate_severity(confidence)
         
         if damage_type in self.DAMAGE_COSTS:
@@ -245,71 +232,53 @@ class DamageEstimator:
     
     def generate_damage_report(self, image_path: str, image_name: str) -> Dict[str, Any]:
         """
-        Generate complete damage assessment report with cost estimation
-        
-        Args:
-            image_path: Path to damage image
-            image_name: Original filename
-            
-        Returns:
-            Complete damage report with detections and cost estimates
+        Generate a damage assessment report for one accident image.
+
+        Pipeline:
+          1. YOLO11-Seg  — detect damage regions + segmentation masks.
+                           Result may be empty (low confidence / clean image).
+          2. OpenAI Vision — always called, even when YOLO finds nothing.
+                             Receives the original image + YOLO context (or an
+                             explicit no-detection note) and returns structured JSON.
+
+        Returns the report dict. 'damage_analysis' is always present.
         """
         log_stream(f"\n{'='*80}")
         log_stream(f"[DAMAGE ASSESSMENT] Processing: {image_name}")
         log_stream(f"{'='*80}\n")
-        
-        # Run detection
+
+        # ── Stage 1: YOLO detection ──────────────────────────────────────────
         detections = self.detect_damage(image_path)
-        
+
         if not detections:
-            log_stream("[NOTE] No damage detected in image")
-            return {
-                'image_name': image_name,
-                'status': 'no_damage_detected',
-                'total_damages': 0,
-                'detections': [],
-                'total_estimated_cost_inr': 0,
-                'cost_summary': {
-                    'total_min_cost_inr': 0,
-                    'total_max_cost_inr': 0,
-                    'total_estimated_cost_inr': 0
-                }
-            }
-        
-        # Add cost estimation to each detection
-        total_min_cost = 0
-        total_max_cost = 0
-        
-        for detection in detections:
-            cost_estimate = self.estimate_repair_cost(
-                detection['damage_type'],
-                detection['confidence']
-            )
-            detection.update(cost_estimate)
-            
-            total_min_cost += cost_estimate['min_cost_inr']
-            total_max_cost += cost_estimate['max_cost_inr']
-        
+            log_stream("⚠️ YOLO found no damage regions — forwarding to Vision for final check…")
+        else:
+            log_stream(f"✅ YOLO detected {len(detections)} region(s) — forwarding to Vision…")
+
+        # ── Stage 2: OpenAI Vision (always called) ───────────────────────────
+        from app.core.openai_vision_engine import openai_vision_engine
+        damage_analysis = openai_vision_engine.analyze_damage_with_vision(
+            image_path=image_path,
+            yolo_detections=detections,          # may be empty list
+        )
+
+        vision_count = len(damage_analysis.get("damages", []))
+        status = "success" if (detections or vision_count > 0) else "no_damage_detected"
+
         report = {
-            'image_name': image_name,
-            'status': 'success',
-            'total_damages': len(detections),
-            'detections': detections,
-            'cost_summary': {
-                'total_min_cost_inr': total_min_cost,
-                'total_max_cost_inr': total_max_cost,
-                'total_estimated_cost_inr': (total_min_cost + total_max_cost) // 2
-            }
+            "image_name": image_name,
+            "status": status,
+            "total_damages": len(detections),
+            "detections": detections,
+            "damage_analysis": damage_analysis,
         }
-        
+
         log_stream(f"\n{'='*80}")
-        log_stream(f"[COST SUMMARY]")
+        log_stream(f"✅ DAMAGE DETECTION COMPLETE")
         log_stream(f"{'='*80}")
-        log_stream(f"Total Damages Detected: {len(detections)}")
-        log_stream(f"Estimated Repair Cost: INR {report['cost_summary']['total_min_cost_inr']:,} - {report['cost_summary']['total_max_cost_inr']:,}")
-        log_stream(f"Average Estimate: INR {report['cost_summary']['total_estimated_cost_inr']:,}")
+        log_stream(f"YOLO regions: {len(detections)} | Vision items: {vision_count}")
         log_stream(f"{'='*80}\n")
-        
+
         return report
 
 # Global singleton instance

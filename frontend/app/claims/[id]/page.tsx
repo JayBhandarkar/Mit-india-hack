@@ -142,7 +142,21 @@ export default function ClaimDetailPage() {
         policyNo={claim.policy_no}
       />
 
-      {/* Officer Decision Actions */}
+      {/* 2. Vehicle Damage Analysis */}
+      {claim.damage_analysis && (
+        <VisionDamageCard
+          damageAnalysis={claim.damage_analysis}
+          vehicleModel={claim.vehicle_model}
+          imageUrl={claim.accident_image_url}
+        />
+      )}
+
+      {/* 4. Claim Risk, Risk Reasons & 5. Final Recommendation */}
+      {claim.fraud_risk && (
+        <RiskGauge fraudRisk={claim.fraud_risk} />
+      )}
+
+      {/* 6. Officer Decision Actions */}
       <ActionControls
         claimId={claim.id}
         currentStatus={claim.status}

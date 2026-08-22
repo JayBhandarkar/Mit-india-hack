@@ -280,9 +280,37 @@ class MockDatabase:
         """Alias for get_by_id for compatibility"""
         return self.get_by_id(claim_id)
 
-    def get_all_claims(self, user_email: Optional[str] = None) -> List[ClaimItem]:
-        """Alias for get_all for compatibility"""
-        return self.get_all(user_email=user_email)
+    def update_damage_analysis(self, claim_id: str, damage_analysis: Dict[str, Any]) -> Optional[ClaimItem]:
+        """Persist the structured DamageAnalysisResult from the Vision stage."""
+        from app.models.claim import DamageAnalysisResult, DamageItem
+        claim = self.get_by_id(claim_id)
+        if not claim:
+            return None
+
+        try:
+            items = [
+                DamageItem(
+                    damage_type=d.get("damage_type", "unknown"),
+                    vehicle_part=d.get("vehicle_part", "unknown"),
+                    severity=d.get("severity", "unknown"),
+                    affected_area_percent=d.get("affected_area_percent"),
+                    visible_condition=d.get("visible_condition", ""),
+                )
+                for d in damage_analysis.get("damages", [])
+            ]
+            claim.damage_analysis = DamageAnalysisResult(damages=items)
+            self._claims_map[claim_id] = claim
+
+            # Persist to Supabase alongside the existing repair_estimate field
+            supa_rec = supabase_cloud_db.fetch_claim_by_id(claim_id) or {}
+            supa_rec["damage_analysis"] = damage_analysis
+            supabase_cloud_db.insert_claim(supa_rec)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(f"update_damage_analysis error: {e}")
+
+        return claim
+
 
 ClaimDatabase = MockDatabase
 claim_db = MockDatabase()

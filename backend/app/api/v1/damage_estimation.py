@@ -25,17 +25,14 @@ async def analyze_damage_image(
     images: List[UploadFile] = File(...)
 ):
     """
-    Upload damage images and run YOLOv11 detection + cost estimation
-    
-    Args:
-        claim_id: ID of the claim
-        images: List of damage photos
-        
-    Returns:
-        Combined damage report with all detections and cost estimates
+    Upload damage images and run YOLO11-Seg detection + OpenAI Vision analysis + cost estimation.
+
+    Pipeline per image:
+      1. YOLO11-Seg  → damage regions + masks
+      2. OpenAI Vision → vehicle part, severity, affected area, visible condition
+      3. Cost estimator → repair cost range (existing logic, unchanged)
     """
     try:
-        # Verify claim exists
         claim = claim_db.get_claim_by_id(claim_id)
         if not claim:
             raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found")
@@ -45,35 +42,34 @@ async def analyze_damage_image(
         print(f"{'='*80}\n")
         
         all_detections = []
-        total_min_cost = 0
-        total_max_cost = 0
+        all_damage_items = []   # aggregated from Vision stage across all images
         image_reports = []
-        
-        # Process each uploaded image
+
         for idx, image in enumerate(images, 1):
-            # Save uploaded file
             file_path = UPLOAD_DIR / f"{claim_id}_{idx}_{image.filename}"
-            
+
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(image.file, buffer)
-            
+
             print(f"\n📷 Processing image {idx}/{len(images)}: {image.filename}")
-            
-            # Run YOLOv11 detection
+
             report = damage_estimator.generate_damage_report(
                 str(file_path),
                 image.filename
             )
-            
+
             image_reports.append(report)
-            
-            # Aggregate results
+
             if report['status'] == 'success':
                 all_detections.extend(report['detections'])
-                total_min_cost += report['cost_summary']['total_min_cost_inr']
-                total_max_cost += report['cost_summary']['total_max_cost_inr']
-        
-        # Create combined report
+
+                # Collect structured damage items from Vision stage
+                vision_damages = report.get('damage_analysis', {}).get('damages', [])
+                all_damage_items.extend(vision_damages)
+
+        # ── Build combined report ────────────────────────────────────────
+        combined_damage_analysis = {'damages': all_damage_items}
+
         combined_report = {
             'claim_id': claim_id,
             'claim_number': claim.claim_number,
@@ -81,70 +77,21 @@ async def analyze_damage_image(
             'total_damages_detected': len(all_detections),
             'image_reports': image_reports,
             'all_detections': all_detections,
-            'combined_cost_summary': {
-                'total_min_cost_inr': total_min_cost,
-                'total_max_cost_inr': total_max_cost,
-                'total_estimated_cost_inr': (total_min_cost + total_max_cost) // 2
-            }
+            'damage_analysis': combined_damage_analysis,
         }
-        
-        first_img_name = images[0].filename if len(images) > 0 else "damage.jpg"
-        first_saved_name = f"{claim_id}_1_{first_img_name}"
-        first_img_url = f"http://localhost:8000/uploads/damage_photos/{first_saved_name}"
 
-        # Update claim with repair estimate
-        repair_estimate = {
-            'EstimatedRepairCost': f"INR {total_min_cost:,} - {total_max_cost:,}",
-            'ImageUrl': first_img_url,
-            'ImageName': first_img_name,
-            'DamagedParts': []
-        }
-        
-        # Group damages by type
-        damage_groups = {}
-        for detection in all_detections:
-            damage_type = detection['damage_type']
-            if damage_type not in damage_groups:
-                damage_groups[damage_type] = []
-            damage_groups[damage_type].append(detection)
-        
-        # Create damaged parts list
-        for damage_type, detections in damage_groups.items():
-            # Find highest severity
-            severities = [d['severity'] for d in detections]
-            max_severity = 'severe' if 'severe' in severities else 'moderate' if 'moderate' in severities else 'minor'
-            
-            # Sum costs
-            part_min = sum(d['min_cost_inr'] for d in detections)
-            part_max = sum(d['max_cost_inr'] for d in detections)
-            
-            # Average confidence
-            avg_confidence = sum(d['confidence'] for d in detections) / len(detections)
+        # ── Persist damage_analysis only (no cost) ───────────────────────
+        claim_db.update_damage_analysis(claim_id, combined_damage_analysis)
 
-            # Use bounding box of the first (highest-area) detection
-            first_bbox = detections[0].get('bounding_box')
-            
-            repair_estimate['DamagedParts'].append({
-                'PartName': damage_type.title(),
-                'DamageType': max_severity.title(),
-                'RepairCost': f"₹{part_min:,} - ₹{part_max:,}",
-                'Confidence': round(avg_confidence, 2),
-                'DetectionCount': len(detections),
-                'BoundingBox': first_bbox
-            })
-        
-        # Update claim in database
-        claim_db.update_repair_estimate(claim_id, repair_estimate)
-        
         print(f"\n{'='*80}")
         print(f"✅ DAMAGE ANALYSIS COMPLETE")
         print(f"{'='*80}")
         print(f"Total Images: {len(images)}")
-        print(f"Total Damages: {len(all_detections)}")
-        print(f"Estimated Cost: ₹{total_min_cost:,} - ₹{total_max_cost:,}")
+        print(f"Total Damages (YOLO): {len(all_detections)}")
+        print(f"Structured Damage Items (Vision): {len(all_damage_items)}")
         print(f"Updated claim: {claim.claim_number}")
         print(f"{'='*80}\n")
-        
+
         return JSONResponse(content={
             'status': 'success',
             'message': f'Analyzed {len(images)} image(s), detected {len(all_detections)} damage(s)',

@@ -134,7 +134,8 @@ function DocumentVerificationContent() {
       }
     }
 
-    setLoading(true);
+    // Background refresh — does NOT show a full-page spinner so the workspace
+    // stays visible. setLoading is only used for the initial empty-page state.
     Promise.all([
       fetchClaimById(selectedClaimId),
       fetchClaimOcrJson(selectedClaimId)
@@ -185,8 +186,7 @@ function DocumentVerificationContent() {
           } catch (e) {}
         }
       }
-
-      setLoading(false);
+      // Background refresh complete — no loading state to clear
     });
   }, [selectedClaimId]);
 
@@ -243,6 +243,7 @@ function DocumentVerificationContent() {
     const isDup = uploadedDocs.some(d => (d.filename || (d as any).file_name || '').toLowerCase() === file.name.toLowerCase());
     if (isDup) {
       alert(`File '${file.name}' has already been uploaded for this claim.`);
+      setActiveUploadSlot('');
       return;
     }
 
@@ -263,7 +264,7 @@ function DocumentVerificationContent() {
       const jsonPayload = await res.json();
 
       setOcrBundle(jsonPayload);
-      
+
       const newDocItem: ClaimDocItem = {
         id: 'doc_' + Date.now(),
         filename: file.name,
@@ -283,11 +284,26 @@ function DocumentVerificationContent() {
         } catch (err) {}
       }
 
-      loadClaimsData();
+      // ── Save extracted fields back to the claim in Supabase ──────────────
+      // Merge key fields into the selected claim object so the UI reflects them
+      const extractedFields = jsonPayload?.extracted_json?.extracted_fields || jsonPayload?.extracted_fields || {};
+      if (Object.keys(extractedFields).length > 0 && selectedClaim) {
+        const updatedClaim = {
+          ...selectedClaim,
+          claimant_name: extractedFields.claimant_name || selectedClaim.claimant_name,
+          vehicle_no:    extractedFields.registration_number || selectedClaim.vehicle_no,
+          vehicle_model: extractedFields.vehicle_model || selectedClaim.vehicle_model,
+          policy_no:     extractedFields.policy_number || selectedClaim.policy_no,
+          dl_no:         extractedFields.driving_licence_number || selectedClaim.dl_no,
+        };
+        setSelectedClaim(updatedClaim as ClaimItem);
+      }
+
     } catch (err) {
       console.error('Error connecting to Vision server:', err);
       alert('Could not connect to backend server on http://localhost:8000.');
     } finally {
+      // Always clear spinner — do NOT call loadClaimsData() here as it re-triggers loading state
       setExtracting(false);
       setActiveUploadSlot('');
     }

@@ -48,6 +48,18 @@ class RepairCostEstimate(BaseModel):
     image_name: Optional[str] = None
 
 
+class DamageItem(BaseModel):
+    """One damage region identified by the hybrid YOLO + OpenAI Vision pipeline."""
+    damage_type: str                          # YOLO class: dent, crack, scratch, etc.
+    vehicle_part: str                         # OpenAI Vision: front_bumper, left_headlight, etc.
+    severity: str                             # minor | moderate | severe | unknown
+    affected_area_percent: Optional[float] = None  # % of the identified part affected
+    visible_condition: str                    # short factual description of visible damage
+
+class DamageAnalysisResult(BaseModel):
+    """Structured output from the hybrid YOLO11-Seg + OpenAI Vision stage."""
+    damages: List[DamageItem] = Field(default_factory=list)
+
 class FraudIndicator(BaseModel):
     code: str
     weight: Optional[int] = 0
@@ -80,6 +92,7 @@ class ClaimItem(BaseModel):
     documents: List[DocumentExtraction]
     discrepancies: List[DiscrepancyItem]
     repair_estimate: Optional[RepairCostEstimate] = None
+    damage_analysis: Optional[DamageAnalysisResult] = None
     fraud_risk: FraudRiskScore
     created_at: str
 
